@@ -30,3 +30,7 @@ once the instructor confirms (SPEC §22).
 | B4 | A row with text only in ignored (extra) columns | Treated as blank and skipped | A stray note in a "Notes" column shouldn't produce "creator_id is blank" errors. |
 | B5 | Text like `#N/A` typed into a cell | Treated like an Excel error value | Same meaning for the manager whether it came from a formula or a paste. |
 | B6 | Too many invitations | Only `ERR_TOO_MANY_INVITATIONS` is reported for that sheet, not per-row errors | Keeps the error list readable; the file must be split anyway. |
+| B7 | "$12" or "12 USD" | Ask for the fee in rupees before any "did you mean ₹12,000?" check | A foreign-currency figure must never be rescaled into rupees. |
+| B8 | Per-item or "+ GST" figure that is already above the maximum | Counter at the maximum straight away instead of clarifying | Even the smallest reading is over the limit, so a clarification would only waste the one question. |
+| B9 | "Okay, 14 works" right after we countered at ₹14,000 | Read as ₹14,000 (the offer on the table) | The shorthand matches our own number exactly; any other small number still gets the "did you mean" question. |
+| B10 | A tentative range like "12–15k works" | Ask to lock in the lowest figure, never confirm a range | A deal needs one specific fee. |

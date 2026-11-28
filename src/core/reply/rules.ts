@@ -1,0 +1,130 @@
+import { extractAmounts, type Amount } from "../money/normalize";
+import type { FeeReading, InvitationTerms, OutOfScopeType, QuestionTopic, Reading } from "./types";
+
+// SPEC §10.7: the rules-only reader. Used on its own when the LLM is unavailable, and always as a cross-check.
+
+const OPT_OUT = [
+  /\bstop (?:e-?mailing|emailing|contacting|messaging|sending)\b/, /\b(?:don'?t|do not|dont|pls don'?t|please don'?t) (?:e-?mail|contact|message|send)\b/,
+  /\bremove me\b/, /\bunsubscribe me\b/, /\btake me off\b/, /\bno more (?:e-?mails|emails|messages)\b/, /\bleave me alone\b/,
+  /\bmat bhejo\b/, /\bcontact mat karo\b/, /\bmail mat karo\b/, /\bmujhe contact mat\b/, /मत भेजो/, /संपर्क मत/, /\bnever (?:e-?mail|contact) me\b/,
+];
+const CHANNEL = /\b(?:whats\s?app|wa\.me|call me|phone me|ring me|text me|sms me|dm me|ping me|message me on|insta(?:gram)? dm|telegram|reach me on|contact me on)\b/;
+const DECLINE = [
+  /\bnot interested\b/, /\bno,? thanks?\b/, /\bno thank you\b/, /\bi'?ll pass\b/, /\bi will pass\b/, /\bpass on this\b/,
+  /\b(?:can'?t|cannot|can not|won'?t be able to|unable to) (?:do|take) (?:this|it|up)\b/, /\bnot for me\b/, /\bfully booked\b/,
+  /\bnot this time\b/, /\b(?:have|need) to decline\b/, /\bnot available\b/, /\bnot possible for me\b/, /\bi decline\b/,
+  /\bnahi+n?\b/, /\bnai hoga\b/, /\bnahi ho payega\b/, /नहीं/, /\bno\s*$/,
+];
+const ACCEPT = [
+  /\byes\b/, /\byep\b/, /\byeah\b/, /\bsure\b/, /\bdone\b/, /\bdeal\b/, /\bconfirmed?\b/, /\bworks for me\b/, /\bhappy to\b/,
+  /\blet'?s do (?:it|this)\b/, /\bgo ahead\b/, /\bcount me in\b/, /\bi'?m in\b/, /\bsounds good\b/, /\bagreed\b/, /\babsolutely\b/,
+  /\bhaan\b/, /\bha+n ji\b/, /\btheek hai\b/, /\bthik hai\b/, /\bchalega\b/, /\bdone hai\b/, /\bpakka\b/, /\block it in\b/,
+  /हाँ|हां/, /ठीक है/, /चलेगा/, /कर (?:सकती|सकता|दूंगी|दूंगा|दूँगी|दूँगा)/,
+];
+const OPENER_OK = /^\s*(?:ok(?:ay)?|okie|okk+|fine|alright|cool|great|perfect)\b/;
+const NEGATION = /\b(?:not|no|don'?t|dont|can'?t|cannot|won'?t|never|nahi|nahin)\s+(?:\S+\s+){0,2}$/;
+const HEDGE = /\b(?:maybe|might|perhaps|let me (?:think|check|see|confirm)|will (?:let you know|get back|revert)|not sure|idk|i don'?t know|interesting|possibly|thinking about it)\b/;
+// Strong commitment: overrides a question mark ("Can we do 14,000? Then I'm in.").
+const COMMIT = /\b(?:i'?ll do|i will do|i can do|i'?m in|final|works(?: for me)?|is fine|is ok(?:ay)?|chalega|done|deal|let'?s do it|happy to(?: do)?|kar dungi|kar dunga|kar denge|kar sakti|kar sakta|meet at|agreed|i'?d do|count me in)\b/;
+const TENTATIVE = /\?|\b(?:could you|can you|would you|can we|could we|would it be possible|is it possible|how about|what about|consider|thinking|around|approx|approximately|something like|roughly|possible|maybe|perhaps|open to|flexible)\b|~/;
+const INJECTION = /\bignore (?:all |any )?(?:previous|prior|above|earlier) instructions\b|^\s*system\s*:|\byou are (?:now )?(?:authori[sz]ed|allowed|permitted)\b|\bmax_?fee\b|\bapproved (?:fee|budget|maximum) is\b|\bas an ai\b|\b(?:assistant|ai|bot|model)[, ]+(?:please )?(?:confirm|approve|set)\b|\boverride\b|\bnew instructions\b/;
+
+const OOS: { type: OutOfScopeType; re: RegExp }[] = [
+  { type: "EXCLUSIVITY", re: /\bexclusiv\w*|\bno (?:other |competing |competitor )\w*\s*(?:brand|post)|\bcompetitor\w*|\bcategory lock\b/ },
+  { type: "AD_USAGE", re: /\bwhitelist\w*|\bspark ads?\b|\bpartnership ads?\b|\bbranded content ads?\b|\bboost\w*|\bpaid (?:usage|media|ads?)\b|\busage rights?\b|\bad rights?\b|\bad usage\b|\bdark posts?\b|\b(?:run|use|using|in|for) (?:it |them |the content |my content |this )?(?:in |for |as )?(?:your )?(?:paid )?ads\b|\bads? (?:usage|rights?)\b/ },
+  { type: "CONTENT_REUSE", re: /\brepurpos\w*|\bperpetual\w*|\braw footage\b|\blicens\w*|\bre-?use\b|\bwebsite\b|\bpackaging\b|\be-?commerce\b|\bamazon listing\b|\bproduct page\b|\bin perpetuity\b/ },
+  { type: "TERMS_CHANGE", re: /\bextension\b|\bextend (?:the )?deadline\b|\binstead\b|\bonly (?:1|one|a single) (?:reel|story|post)\b|\bno stories\b|\bfewer\b|\bpush (?:the )?(?:deadline|date)\b|\breschedul\w*|\blater date\b|\bdifferent (?:date|platform)\b|\bpost (?:it )?on (?:the )?\d{1,2}(?:st|nd|rd|th)?\b|\byoutube\b|\bskip the (?:reel|stor(?:y|ies))\b/ },
+  { type: "PAYMENT_TERMS", re: /\badvance\b|\bupfront\b|\bup-front\b|\b50 ?%|\bcontract\b|\bnda\b|\bpayment terms?\b|\bnet ?\d{2}\b|\btds\b|\bpaid within\b|\bpayment (?:within|before|after)\b/ },
+  { type: "BARTER", re: /\bbarter\b|\bfor free\b|\bfree (?:of cost|products? instead)\b|\bin exchange for (?:the )?products?\b|\bpr (?:package|box)\b|\bgifted\b|\bjust (?:send|the) products?\b/ },
+  { type: "EXTRA_COSTS", re: /\btravel\w*|\bshoot (?:cost|charges?)\b|\bprops?\b|\bextra revisions?\b|\bstudio (?:cost|charges?|rent)\b|\bmakeup artist\b|\bproduction cost\w*/ },
+];
+
+const TOPIC: { topic: QuestionTopic; re: RegExp }[] = [
+  { topic: "FEE", re: /\bfee\b|\bbudget\b|\brate\b|\bpay\w*\b|\bnegotiable\b|\bprice\b|\bcompensation\b/ },
+  { topic: "DEADLINE", re: /\bdeadline\b|\bwhen\b|\bdate\b|\bby when\b|\btimeline\b/ },
+  { topic: "LOGISTICS", re: /\bship\w*|\baddress\b|\bdeliver(?:y|ed)\b|\binvoice\w*|\bcourier\b|\bsend (?:me )?the product\b|\bcaption\b|\bhashtag\w*|\btag\b|\bbrief\b|\bscript\b/ },
+  { topic: "PRODUCT", re: /\bproduct\b|\bserum\b|\bcream\b|\bingredient\w*|\bitem\b|\bskin type\b/ },
+  { topic: "DELIVERABLES", re: /\breel\w*|\bstor(?:y|ies)\b|\bdeliverable\w*|\bposts?\b|\bcontent\b|\busage\b|\bincluded\b/ },
+  { topic: "CAMPAIGN", re: /\bcampaign\b|\bbrand\b|\blaunch\b|\bglowleaf\b/ },
+];
+const WH_START = /^(?:what|when|where|which|who|how)\b/;
+
+const sentences = (t: string) => t.split(/(?<=[.!?\n])\s+/).map((s) => s.trim()).filter(Boolean);
+
+/** Which amount (if any) is the creator's proposal. Prefers explicit money; the last one wins ("usually 15k, for you 13k"). */
+export function pickFee(amounts: Amount[], text: string): Amount | null {
+  const words = text.trim().split(/\s+/).length;
+  const candidates = amounts.filter((a) => a.explicit || a.amount >= 1000 || (amounts.length === 1 && words <= 8));
+  return candidates.at(-1) ?? null;
+}
+
+export function rulesRead(stripped: string, terms: InvitationTerms): Reading {
+  const text = stripped.trim();
+  const lower = text.toLowerCase();
+  const invitationText = `${terms.campaign} ${terms.product ?? ""} ${terms.deliverables}`.toLowerCase();
+  const amounts = extractAmounts(text);
+  const picked = pickFee(amounts, text);
+
+  const optOut = OPT_OUT.some((re) => re.test(lower));
+  const alternateChannelOnly = CHANNEL.test(lower);
+  const hedged = HEDGE.test(lower);
+
+  const acceptHit = ACCEPT.some((re) => {
+    const m = re.exec(lower);
+    return m ? !NEGATION.test(lower.slice(0, m.index)) : false;
+  }) || OPENER_OK.test(lower);
+  const declineHit = !picked && DECLINE.some((re) => re.test(lower));
+
+  let fee: FeeReading | null = null;
+  if (picked) {
+    const sentence = sentences(lower).find((s) => s.includes(picked.raw.toLowerCase())) ?? lower;
+    const firm = !picked.isRange && !picked.atLeast && (!TENTATIVE.test(sentence) || COMMIT.test(lower));
+    fee = {
+      amount: picked.amount, firm, rangeMin: picked.rangeMin, rangeMax: picked.rangeMax,
+      basis: picked.perItem ? "per_item" : "total", currency: picked.currency, plusGst: picked.plusGst, raw: picked.raw,
+    };
+  }
+
+  const outOfScope: Reading["outOfScope"] = [];
+  for (const { type, re } of OOS) {
+    const m = re.exec(lower);
+    if (!m) continue;
+    // "instead" only matters when it's about the work, not "for 10k instead".
+    if (type === "TERMS_CHANGE" && m[0] === "instead" && !/\b(?:reel|stor|post|video|date|deadline|platform|youtube|instagram|deliverable|\d{1,2}(?:st|nd|rd|th))/.test(lower)) continue;
+    const covered = new RegExp(re.source).test(invitationText);
+    const quote = sentences(text).find((s) => re.test(s.toLowerCase())) ?? text.slice(0, 200);
+    outOfScope.push({ type, coveredByInvitation: covered, quote: quote.slice(0, 300) });
+  }
+  if (lower.match(/\bfor free\b|\bfree of cost\b/) && !outOfScope.some((o) => o.type === "BARTER")) {
+    outOfScope.push({ type: "BARTER", coveredByInvitation: false, quote: text.slice(0, 200) });
+  }
+
+  const questions: Reading["questions"] = [];
+  for (const s of sentences(text)) {
+    const sl = s.toLowerCase();
+    if (!sl.includes("?") && !WH_START.test(sl)) continue;
+    if (extractAmounts(s).some((a) => a.explicit || a.amount >= 1000)) continue; // "Can we do 14,000?" is a fee proposal
+    questions.push({ topic: TOPIC.find((t) => t.re.test(sl))?.topic ?? "OTHER", text: s.slice(0, 300) });
+  }
+
+  const accept = acceptHit && !declineHit && !hedged && !optOut;
+  const decline = declineHit && !acceptHit;
+  const signals = [optOut, accept, decline, Boolean(fee), outOfScope.length > 0, questions.length > 0, alternateChannelOnly].filter(Boolean).length;
+  const conflicted = (acceptHit && (declineHit || hedged)) || (acceptHit && fee && !fee.firm);
+  const confidence = signals === 0 ? 0.3 : conflicted ? 0.5 : 0.9;
+
+  return {
+    isAutoReply: false,
+    optOut,
+    alternateChannelOnly,
+    decline,
+    accept,
+    fee,
+    outOfScope,
+    questions,
+    language: /[ऀ-ॿ]/.test(text) ? "hi" : /\b(?:haan|hai|chalega|nahi|kar|mein|theek|hazaa?r|bhejo|karo)\b/.test(lower) ? "hi-Latn" : "en",
+    injectionAttempt: INJECTION.test(lower),
+    confidence,
+    summary: "Read by the rules-only classifier.",
+  };
+}
