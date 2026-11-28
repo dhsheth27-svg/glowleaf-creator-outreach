@@ -1,0 +1,17 @@
+name: Scheduler tick
+# Free backup scheduler: pings the app so reminders and cut-offs fire even when nobody has the run open.
+# GitHub runs this roughly every 5 minutes (cron-job.org every minute can be added later as the primary pinger).
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Tick
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          BASE: https://glowleaf-outreach-mauve.vercel.app
+        run: curl -fsS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/cron/tick"
