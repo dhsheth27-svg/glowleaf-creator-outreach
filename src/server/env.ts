@@ -20,6 +20,8 @@ const schema = z.object({
   INBOUND_DOMAIN: str,
   ANTHROPIC_API_KEY: str,
   ANTHROPIC_MODEL: z.string().trim().min(1).catch("claude-haiku-5-5"),
+  GEMINI_API_KEY: str,
+  GEMINI_MODEL: z.string().trim().min(1).catch("gemini-3.5-flash-lite"),
   CLASSIFIER_CONFIDENCE_THRESHOLD: num(0.7),
   CLASSIFIER_TIMEOUT_MS: int(15000),
   QSTASH_TOKEN: str,
@@ -62,8 +64,9 @@ export type Env = z.infer<typeof schema> & { EMAIL_TRANSPORT: "resend" | "consol
 
 export function parseEnv(source: Record<string, string | undefined>) {
   const raw = schema.parse(source);
-  // Default to real email only when Resend is configured; otherwise simulate (SPEC §5, §17 graceful degradation).
-  const env: Env = { ...raw, EMAIL_TRANSPORT: raw.EMAIL_TRANSPORT ?? (raw.RESEND_API_KEY ? "resend" : "console") };
+  // Real email only when explicitly switched on: a Resend key without a verified domain can only reach the
+  // account owner, so defaulting to it would fail every invitation (DECISIONS B1).
+  const env: Env = { ...raw, EMAIL_TRANSPORT: raw.EMAIL_TRANSPORT ?? "console" };
   const isProd = env.VERCEL_ENV === "production";
   const missing: string[] = [];
   if (!env.DATABASE_URL) missing.push("DATABASE_URL");

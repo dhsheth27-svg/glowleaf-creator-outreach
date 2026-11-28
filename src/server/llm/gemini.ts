@@ -1,0 +1,77 @@
+import type { Reading } from "@/core/reply/types";
+import { sleep } from "../clock";
+import { env } from "../env";
+import { log } from "../log";
+import type { ClassifierContext } from "./classifier";
+import { LlmOutput, RESPONSE_SCHEMA, SYSTEM_PROMPT, toReading, userPrompt } from "./prompt";
+
+// Gemini generateContent (REST): POST /v1beta/models/{model}:generateContent?key=…, JSON mode via
+// generationConfig.responseMimeType + responseJsonSchema; the text is at candidates[0].content.parts[0].text.
+// Checked against ai.google.dev / aistudio.google.com docs on 29 Nov 2026. If the schema field is ever rejected
+// (HTTP 400), we retry once in plain JSON mode — the schema is also described in the prompt, and zod validates
+// the result either way. Any failure returns null, and the rules reader decides alone.
+
+const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
+let schemaRejected = false;
+
+async function call(model: string, body: unknown): Promise<{ status: number; json: unknown }> {
+  const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY ?? "")}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(env.CLASSIFIER_TIMEOUT_MS),
+  });
+  return { status: res.status, json: await res.json().catch(() => null) };
+}
+
+function request(stripped: string, ctx: ClassifierContext, withSchema: boolean) {
+  return {
+    systemInstruction: { parts: [{ text: SYSTEM_PROMPT + (withSchema ? "" : `\n\nReturn only JSON matching this JSON Schema:\n${JSON.stringify(RESPONSE_SCHEMA)}`) }] },
+    contents: [{ role: "user", parts: [{ text: userPrompt(stripped, ctx) }] }],
+    generationConfig: {
+      temperature: 0,
+      maxOutputTokens: 1024,
+      responseMimeType: "application/json",
+      ...(withSchema ? { responseJsonSchema: RESPONSE_SCHEMA } : {}),
+    },
+  };
+}
+
+function extractText(json: unknown): string | null {
+  const parts = (json as { candidates?: { content?: { parts?: { text?: string }[] } }[] })?.candidates?.[0]?.content?.parts;
+  return parts?.map((p) => p.text ?? "").join("").trim() || null;
+}
+
+export async function geminiRead(stripped: string, ctx: ClassifierContext): Promise<Reading | null> {
+  if (!env.GEMINI_API_KEY) return null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      let r = await call(env.GEMINI_MODEL, request(stripped, ctx, !schemaRejected));
+      if (r.status === 400 && !schemaRejected) {
+        schemaRejected = true;
+        log.warn("gemini rejected the response schema; using plain JSON mode", { detail: JSON.stringify(r.json).slice(0, 300) });
+        r = await call(env.GEMINI_MODEL, request(stripped, ctx, false));
+      }
+      if (r.status === 429 || r.status >= 500) {
+        await sleep(400 * 2 ** attempt);
+        continue;
+      }
+      if (r.status !== 200) {
+        log.warn("gemini error", { status: r.status, detail: JSON.stringify(r.json).slice(0, 300) });
+        return null;
+      }
+      const text = extractText(r.json);
+      if (!text) return null;
+      const parsed = LlmOutput.safeParse(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
+      if (!parsed.success) {
+        log.warn("gemini output failed validation", { issues: parsed.error.issues.slice(0, 3).map((i) => i.message) });
+        return null;
+      }
+      return toReading(parsed.data);
+    } catch (err) {
+      log.warn("gemini call failed", { attempt, err: String(err).slice(0, 200) });
+      if (attempt < 2) await sleep(400 * 2 ** attempt);
+    }
+  }
+  return null;
+}

@@ -34,6 +34,15 @@ export const consoleTransport: EmailTransport = {
   },
 };
 
+/**
+ * Reserved test domains (RFC 2606/6761) can never receive mail, and the template uses @example.com.
+ * Mail to them is always simulated, so test rosters behave the same with live email switched on.
+ */
+export function isTestAddress(email: string): boolean {
+  const domain = (email.match(/@([^>\s]+)>?\s*$/)?.[1] ?? "").toLowerCase().replace(/\.$/, "");
+  return /^(?:example\.(?:com|net|org)|localhost)$/.test(domain) || /\.(?:example|test|invalid|localhost)$/.test(domain) || /(^|\.)example\.(?:com|net|org)$/.test(domain);
+}
+
 let override: EmailTransport | null = null;
 export function setTransportForTests(t: EmailTransport | null) {
   override = t;

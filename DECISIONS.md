@@ -24,7 +24,7 @@ once the instructor confirms (SPEC §22).
 
 | # | Question | Choice | Why |
 |---|---|---|---|
-| B1 | `EMAIL_TRANSPORT` when unset | `resend` only if `RESEND_API_KEY` is set, else `console` | The live app works (simulated email) before the email domain exists, instead of failing every send. |
+| B1 | `EMAIL_TRANSPORT` when unset | `console` (simulate) until set to `resend` explicitly | The live app works before a sending domain is verified, instead of failing every send. |
 | B2 | Next.js 16 "Cache Components" | Turned off | Every page and API shows live run state; caching would show stale statuses. |
 | B3 | How date cells are read | As Excel serial numbers converted to plain calendar dates (not JS Dates) | JS Dates shift by timezone; a serial is the exact day the manager typed. Handles the Mac 1904 date system too. |
 | B4 | A row with text only in ignored (extra) columns | Treated as blank and skipped | A stray note in a "Notes" column shouldn't produce "creator_id is blank" errors. |
@@ -34,3 +34,5 @@ once the instructor confirms (SPEC §22).
 | B8 | Per-item or "+ GST" figure that is already above the maximum | Counter at the maximum straight away instead of clarifying | Even the smallest reading is over the limit, so a clarification would only waste the one question. |
 | B9 | "Okay, 14 works" right after we countered at ₹14,000 | Read as ₹14,000 (the offer on the table) | The shorthand matches our own number exactly; any other small number still gets the "did you mean" question. |
 | B10 | A tentative range like "12–15k works" | Ask to lock in the lowest figure, never confirm a range | A deal needs one specific fee. |
+| B11 | Which AI reads replies | Google Gemini (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`) instead of the spec's Anthropic Claude | Devansh's choice (he has a Gemini key). It only reads; plain code still decides every fee and status, its fee must appear in the text, and the rules reader takes over on any failure. |
+| B12 | Real email with test rosters | Mail to reserved test domains (`example.com`, `.test`, `.invalid`…) is always simulated; real email only when `EMAIL_TRANSPORT=resend` is set explicitly | The template and grader files use @example.com, which can never receive mail; a Resend key without a verified domain can only reach the account owner. Either would otherwise turn every invitation into a send failure. |

@@ -12,7 +12,8 @@
     "fixtures": "tsx scripts/generate-fixtures.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "vercel-build": "npm run db:migrate && next build",
-    "e2e": "tsx scripts/e2e.ts"
+    "e2e": "tsx scripts/e2e.ts",
+    "eval:llm": "tsx scripts/eval-classifier.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

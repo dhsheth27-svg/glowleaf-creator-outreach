@@ -47,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             {b.repo && <a className="underline" href={b.repo}>GitHub</a>}
             <a className="underline" href="/api/health">Health</a>
             <span className="rounded-full bg-brand-soft px-2 py-0.5 text-brand">{b.emailTransport === "resend" ? "Live email" : "Simulation transport"}</span>
-            {env.ANTHROPIC_API_KEY ? <span className="rounded-full bg-brand-soft px-2 py-0.5 text-brand">AI reader on</span> : <span className="rounded-full bg-brand-soft px-2 py-0.5 text-brand">Rules reader</span>}
+            {env.GEMINI_API_KEY ? <span className="rounded-full bg-brand-soft px-2 py-0.5 text-brand">AI reader on</span> : <span className="rounded-full bg-brand-soft px-2 py-0.5 text-brand">Rules reader</span>}
             {b.missingEnv.length > 0 && <span className="rounded-full bg-warn-soft px-2 py-0.5 text-warn">Setup incomplete: {b.missingEnv.join(", ")}</span>}
           </div>
         </footer>

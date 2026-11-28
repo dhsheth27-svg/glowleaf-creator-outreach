@@ -9,7 +9,7 @@ import { invitations, messages, runs, suppressions, type Message } from "../db/s
 import { log } from "../log";
 import { toEngine, toRowPatch } from "../runs/model";
 import { recordEvent, settleTimers } from "../runs/persist";
-import { getTransport, SendError } from "./transport";
+import { consoleTransport, getTransport, isTestAddress, SendError } from "./transport";
 
 // SPEC §11.5: the transactional outbox. Rows are written in the same transaction as the decision;
 // dispatch happens after commit, with last-line-of-defence guards. Retries never double-send.
@@ -107,7 +107,7 @@ export async function dispatchOutbox(opts: { runId?: string; limit?: number } = 
     try {
       const headers: Record<string, string> = { "Message-ID": m.rfcMessageId ?? newMessageId(), "X-Glowleaf-Kind": m.kind };
       if (m.inReplyTo) Object.assign(headers, { "In-Reply-To": m.inReplyTo, References: m.inReplyTo });
-      const res = await transport.send({
+      const res = await (isTestAddress(m.to) ? consoleTransport : transport).send({
         to: m.to, from: m.from, replyTo: m.replyTo, subject: m.subject, text: m.textBody,
         html: m.kind === "SUMMARY" ? null : m.htmlBody || null, idempotencyKey: m.idempotencyKey, headers,
       });

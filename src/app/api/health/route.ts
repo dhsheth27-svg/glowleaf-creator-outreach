@@ -26,7 +26,7 @@ export const GET = safe(async () => {
     databasePersistent: storage === "neon",
     resendConfigured: Boolean(env.RESEND_API_KEY && env.RESEND_WEBHOOK_SECRET),
     inboundDomainConfigured: Boolean(env.INBOUND_DOMAIN),
-    anthropicConfigured: Boolean(env.ANTHROPIC_API_KEY),
+    aiReaderConfigured: Boolean(env.GEMINI_API_KEY),
     qstashConfigured: Boolean(env.QSTASH_TOKEN && env.QSTASH_CURRENT_SIGNING_KEY && env.QSTASH_NEXT_SIGNING_KEY),
     cronSecretConfigured: Boolean(env.CRON_SECRET),
   };
@@ -39,6 +39,7 @@ export const GET = safe(async () => {
     emailTransport: b.emailTransport,
     storage,
     simulationEnabled: env.SIMULATION_ENABLED,
+    aiReader: env.GEMINI_API_KEY ? `gemini (${env.GEMINI_MODEL})` : "rules only",
     missingEnv: b.missingEnv,
     checks,
     ...(dbError ? { databaseError: "Database not reachable" } : {}),

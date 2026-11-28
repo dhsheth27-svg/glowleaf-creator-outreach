@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isTestAddress } from "@/server/email/transport";
 import { parseEnv } from "@/server/env";
 
 describe("parseEnv", () => {
@@ -35,9 +36,17 @@ describe("parseEnv", () => {
     expect(env.SIMULATION_ENABLED).toBe(false);
   });
 
-  it("uses real email only when Resend is configured, and flags prod-required values", () => {
+  it("keeps email simulated until it is switched on explicitly, and flags prod-required values", () => {
     const { env, missing } = parseEnv({ RESEND_API_KEY: "re_x", VERCEL_ENV: "production", DATABASE_URL: "postgres://x" });
-    expect(env.EMAIL_TRANSPORT).toBe("resend");
+    expect(env.EMAIL_TRANSPORT).toBe("console");
     expect(missing).toEqual(["APP_BASE_URL", "CRON_SECRET"]);
+    expect(parseEnv({ EMAIL_TRANSPORT: "resend" }).missing).toContain("RESEND_API_KEY");
+  });
+});
+
+describe("test addresses are always simulated", () => {
+  it("knows reserved domains", () => {
+    for (const a of ["riya.kapoor@example.com", "m@EXAMPLE.org", "x@sub.example.net", "a@foo.test", "Name <a@b.invalid>", "a@localhost"]) expect(isTestAddress(a), a).toBe(true);
+    for (const a of ["riya@gmail.com", "a@examples.com", "a@myexample.com", "a@outlook.in"]) expect(isTestAddress(a), a).toBe(false);
   });
 });
