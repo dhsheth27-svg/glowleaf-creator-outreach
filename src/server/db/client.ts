@@ -14,7 +14,9 @@ export type Tx = PgTransaction<PgQueryResultHKT, Schema, ExtractTablesWithRelati
 export type Q = DB | Tx;
 export type DbKind = "neon" | "memory";
 
-let current: Promise<{ db: DB; kind: DbKind }> | null = null;
+// Kept on globalThis: API routes and pages are separate bundles, and must share one connection (and one
+// in-memory database) per server process.
+const store = globalThis as unknown as { __glowleafDb?: Promise<{ db: DB; kind: DbKind }> | null };
 
 const MIGRATIONS = path.join(process.cwd(), "drizzle");
 
@@ -41,19 +43,19 @@ export async function memoryDb(): Promise<DB> {
 }
 
 export async function getDb(): Promise<DB> {
-  current ??= connect().catch((err) => {
-    current = null;
+  store.__glowleafDb ??= connect().catch((err) => {
+    store.__glowleafDb = null;
     throw err;
   });
-  return (await current).db;
+  return (await store.__glowleafDb).db;
 }
 
 export async function dbKind(): Promise<DbKind> {
   await getDb();
-  return (await current!).kind;
+  return (await store.__glowleafDb!).kind;
 }
 
 /** Tests: use this database for everything. */
 export function setDbForTests(db: DB) {
-  current = Promise.resolve({ db, kind: "memory" });
+  store.__glowleafDb = Promise.resolve({ db, kind: "memory" });
 }

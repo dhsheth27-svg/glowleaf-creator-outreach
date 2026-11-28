@@ -165,7 +165,7 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
                 <tbody>
                   {invs.map((i) => (
                     <tr key={i.id} className="cursor-pointer border-t border-border align-top transition hover:bg-brand-soft/40" onClick={() => setOpen(i.inviteId)}>
-                      <td className="px-5 py-3 font-mono text-xs">
+                      <td className="whitespace-nowrap px-5 py-3 font-mono text-xs">
                         <button type="button" className="underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand" onClick={(e) => { e.stopPropagation(); setOpen(i.inviteId); }}>{i.inviteId}</button>
                       </td>
                       <td className="px-3 py-3">
