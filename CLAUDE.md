@@ -29,7 +29,8 @@ An automated script uploads workbooks and checks what comes back. Exact formats 
 - `npm test` — all tests (PGlite + console transport + mocked classifier)
 - `npm run fixtures` — regenerate fixture workbooks
 - `npm run eval:llm` — run reply corpus through the real classifier
-- `npx tsx scripts/e2e.ts --base <url>` — self-grader against a deployment
+- `npm run e2e -- --base <url>` — self-grader against a deployment (rubric table)
+- Deploy: `vercel deploy --prod --scope mesa-9b46` (until Vercel's Git link works), then check `/api/health` commit = `main`
 - `npm run db:migrate` — apply Drizzle migrations
 
 Next.js 16 differs from older versions: read `AGENTS.md` and `node_modules/next/dist/docs/` before using a Next.js API.

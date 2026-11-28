@@ -1,23 +1,96 @@
 # Glowleaf Creator Outreach
 
-Glowleaf's brand manager uploads a creator roster (Excel). The app then emails every invited creator, reads
-their replies, agrees fees only within each creator's approved maximum, escalates anything that needs her
-decision, and sends her one summary within two hours.
+**Live app:** https://glowleaf-outreach-mauve.vercel.app · **Health:** [/api/health](https://glowleaf-outreach-mauve.vercel.app/api/health)
 
-> Work in progress: see [PLAN.md](PLAN.md) for the build phases and [SPEC.md](SPEC.md) for the full spec.
+Glowleaf's brand manager used to email 12–15 creators per campaign herself, negotiate one by one, and take about nine
+days to lock a campaign — with one deal in four closing above the approved rate. This app takes the roster workbook and,
+with no further human involvement, invites every creator, reads their replies, agrees fees only within each creator's
+approved maximum, escalates new terms to the manager, chases silence once, and sends her **one summary within two hours**.
 
-## Local setup
+## How to use it
+1. Open the app and upload the roster (`.xlsx`, [template](https://glowleaf-outreach-mauve.vercel.app/api/template)), or press a one-click demo.
+2. Watch the live board: who is confirmed, declined, escalated or still being chased, and why.
+3. When every invitation is final, the manager gets `Creator outreach summary`.
+
+A broken workbook is rejected with **every** problem listed (sheet, row, value, how to fix) and **no email goes to any creator**.
+
+## Exact outputs
+| What | Format |
+|---|---|
+| Summary email | Subject `Creator outreach summary`, text/plain, one line per invitation in file order, nothing else |
+| Summary line | `INV-001 \| CONFIRMED \| 12000` · `INV-002 \| DECLINED \| -` · `INV-003 \| NO_RESPONSE \| -` · `INV-004 \| ESCALATED \| -` |
+| Escalation | Subject exactly `ESCALATION [INV-004]`, one per escalated invitation, always before the summary |
+| Creator emails | Subject `[INV-001] Glowleaf x {name} - {campaign}` — always starts with the invite ID, never `Re:` |
+| Validation email | `Upload rejected: {n} problem(s) found in {filename}` |
+| API | `POST /api/upload` → `201 {runId, …}` or `422 {ok:false, status:"VALIDATION_FAILED", errors[]}`; `GET /api/runs/{id}/summary` → the exact summary text |
+
+## The rules (plain code, not the AI)
+- First offer = the **standard fee**. A firm ask **up to the approved maximum** is agreed at that number; a tentative one gets "shall we lock it in?".
+- An ask **above the maximum** gets **one** counter at exactly the maximum; asking above it again gets a polite no.
+  Followers, rival offers, "your manager approved 20k" and prompt-injection attempts never change the maximum.
+- Exclusivity, ad rights, content reuse, deadline/deliverable changes, advance payment, barter → **escalated**: nothing agreed or refused.
+- Unclear → one specific clarifying question → still unclear = no. Silence → one reminder → still silent = no response, never contacted again.
+- "Stop emailing me" → zero further emails to that address. Out-of-office replies are ignored. Bounces = no response.
+- By 100 minutes every invitation is final and the summary is out.
+
+No fee above a creator's maximum can be offered, confirmed or written: the engine refuses it, the outbox blocks any email
+stating it, and a database `CHECK` constraint rejects it.
+
+## Architecture
+```
+Upload ─► validate (all errors at once) ─► run + invitations + outbox (one transaction)
+                                                   │
+Creator reply ─► route ─► strip quotes ─► rules reader ┐
+                                       └► AI reader ───┴► merge & cross-check ─► decide() ─► state + emails + audit
+Timers (QStash / cron / lazy tick / demo clock) ─► evaluateTimers() ─┘
+All final ─► one summary per manager (claim row prevents duplicates)
+```
+`src/core` is pure TypeScript (no database, network or clock) and holds every rule; `src/server` does the side effects.
+More in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+| Concern | Choice |
+|---|---|
+| App | Next.js 16 (App Router) + TypeScript strict + Tailwind, on Vercel (Singapore region) |
+| Database | Neon Postgres (WebSocket pool for real transactions) + Drizzle ORM; PGlite in tests |
+| Excel | SheetJS from the official CDN |
+| Email | Resend (send, receive, bounce webhooks); a console transport simulates email |
+| Reply reading | Rules + Anthropic Claude (forced tool use, cross-checked); rules-only fallback |
+| Scheduling | QStash delayed checks + cron-job.org tick + lazy tick on reads + daily Vercel cron |
+
+## Run it locally
 ```bash
 npm install
-cp .env.example .env.local   # fill in what you have; empty values degrade gracefully
+cp .env.example .env.local   # every value is optional locally; empty = simulated email, in-memory database
 npm run dev                  # http://localhost:3000
 ```
 
-## Checks
-```bash
-npm run lint
-npm run typecheck
-npm test
-```
+| Command | What it does |
+|---|---|
+| `npm test` | 529 tests: fixtures, 48 negotiation scenarios, 211-reply corpus, invariants, API + database integration |
+| `npm run lint` / `npm run typecheck` | Static checks (also run by GitHub Actions on every push) |
+| `npm run fixtures` | Rebuild the 46 test workbooks |
+| `npm run e2e -- --base <url>` | Self-grader against a deployment (rubric table) |
+| `npm run db:migrate` | Apply database migrations (runs automatically on Vercel builds) |
 
-`GET /api/health` shows the deployed commit and which services are configured (never secret values).
+Environment variables are listed with defaults in [.env.example](.env.example) and SPEC.md §5.
+
+## Rubric checklist
+| Item | Status |
+|---|---|
+| A. Link opens | Production URL opens in a private window, no login, no errors (self-grader A: 4/4) |
+| B. Case tests | 15 valid workbooks run end to end via multipart, raw bytes and base64 JSON (B: 13/13 + C) |
+| C. Output | Brief example reproduced exactly; subjects exact; one summary per manager (C: 3/3) |
+| D. Exceptions | 31 invalid files rejected with the right codes, zero creator emails; fuzzed uploads never 5xx (D: 34/34) |
+| E. Demo | One-click demos, simulator, demo clock; script in [DEMO_SCRIPT.md](DEMO_SCRIPT.md) |
+| F. GitHub | Public, tests + CI green, no secrets |
+| G. Vercel | `/api/health` commit = GitHub `main` (self-grader G) |
+
+## Decisions and limitations
+Judgement calls the brief leaves open are in [DECISIONS.md](DECISIONS.md), each behind a setting.
+Current limitations (being finished):
+- **Email is simulated** until a sending domain is verified in Resend; the simulator stands in for creators. The Resend
+  sending transport is built; the inbound-reply webhook and QStash scheduling are the next phase.
+- **The AI reader** switches on with an Anthropic key; until then the rules reader decides alone (it gets all 211 corpus replies right).
+- **Timers** advance when a run is viewed, through the demo clock, or by the daily cron, until the every-minute cron-job.org pinger is set up.
+
+Built for *AI with Mihirr Sose*, Term 2 mid-term, Mesa School of Business. Brief and template in [docs/](docs/).

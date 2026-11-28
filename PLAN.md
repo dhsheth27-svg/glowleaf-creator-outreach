@@ -11,6 +11,9 @@ Grading is an automated script, so exact formats and never crashing matter more 
 source of truth; CLAUDE.md holds the short rules.
 
 ## Phases (SPEC §21) — test, commit and report after each
+
+Status (29 Nov 2026): 0, 1, 2, 3, 4, 7, 8, 9 done and live. Next: 5 (AI reader) and 6 (real email).
+
 | # | Phase | Done when | Needs from Devansh |
 |---|---|---|---|
 | 0 | Scaffold: Next.js 16 + TS strict + Tailwind + Vitest + CI + env checks + `/api/health` + footer build SHA | Live URL opens in incognito, CI green, health shows the commit | Approve public GitHub repo + Vercel project |
