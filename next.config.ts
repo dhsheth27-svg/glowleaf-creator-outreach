@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 // Cache Components is off on purpose: every page and API here shows live run state.
 const nextConfig: NextConfig = {
+  // PGlite loads its WASM from node_modules at runtime; keep it out of the bundle.
+  serverExternalPackages: ["@electric-sql/pglite"],
+  // Migrations are read from disk by the in-memory fallback database.
+  outputFileTracingIncludes: { "/*": ["./drizzle/**/*"] },
   turbopack: {
     rules: {
       "*.css": {

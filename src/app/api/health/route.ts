@@ -1,15 +1,29 @@
+import { sql } from "drizzle-orm";
 import { env } from "@/server/env";
 import { buildInfo } from "@/server/build";
+import { dbKind, getDb } from "@/server/db/client";
 import { safe } from "@/server/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** SPEC §15.4: booleans only, never secret values. 200 even when optional checks fail. */
 export const GET = safe(async () => {
   const b = buildInfo();
-  // shortcut: database is "configured", not "reachable"; Phase 3 replaces this with a real ping.
+  let database = false;
+  let storage: string | null = null;
+  let dbError: string | null = null;
+  try {
+    const db = await getDb();
+    await db.execute(sql`select 1`);
+    database = true;
+    storage = (await dbKind()) === "neon" ? "neon" : "memory (not persistent)";
+  } catch (err) {
+    dbError = String(err).slice(0, 120);
+  }
   const checks = {
-    database: Boolean(env.DATABASE_URL),
+    database,
+    databasePersistent: storage === "neon",
     resendConfigured: Boolean(env.RESEND_API_KEY && env.RESEND_WEBHOOK_SECRET),
     inboundDomainConfigured: Boolean(env.INBOUND_DOMAIN),
     anthropicConfigured: Boolean(env.ANTHROPIC_API_KEY),
@@ -17,13 +31,16 @@ export const GET = safe(async () => {
     cronSecretConfigured: Boolean(env.CRON_SECRET),
   };
   return Response.json({
-    ok: checks.database,
+    ok: database,
     time: new Date().toISOString(),
     commit: b.commit,
     commitUrl: b.commitUrl,
     repo: b.repo,
     emailTransport: b.emailTransport,
+    storage,
+    simulationEnabled: env.SIMULATION_ENABLED,
     missingEnv: b.missingEnv,
     checks,
+    ...(dbError ? { databaseError: "Database not reachable" } : {}),
   });
 });

@@ -7,8 +7,8 @@ const num = (d: number) => z.coerce.number().min(0).max(1).catch(d);
 const bool = (d: boolean) =>
   z.enum(["true", "false"]).transform((v) => v === "true").catch(d);
 const str = z.string().trim().min(1).optional().catch(undefined);
-const oneOf = <T extends [string, ...string[]]>(values: T, d: T[number]) =>
-  z.enum(values).catch(d);
+const oneOf = <const T extends readonly [string, ...string[]]>(values: T, d: T[number]) =>
+  z.enum(values).catch(d as never) as unknown as z.ZodType<T[number]>;
 
 const schema = z.object({
   DATABASE_URL: str,
