@@ -14,4 +14,5 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           BASE: https://glowleaf-outreach-mauve.vercel.app
-        run: curl -fsS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/cron/tick"
+        run: |
+          curl -fsS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/cron/tick"
