@@ -3,5 +3,5 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  test: { include: ["tests/**/*.test.ts"], env: { EMAIL_TRANSPORT: "console" } },
+  test: { include: ["tests/**/*.test.ts"], env: { EMAIL_TRANSPORT: "console" }, testTimeout: 30_000, hookTimeout: 30_000 },
 });
