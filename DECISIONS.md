@@ -26,3 +26,7 @@ once the instructor confirms (SPEC §22).
 |---|---|---|---|
 | B1 | `EMAIL_TRANSPORT` when unset | `resend` only if `RESEND_API_KEY` is set, else `console` | The live app works (simulated email) before the email domain exists, instead of failing every send. |
 | B2 | Next.js 16 "Cache Components" | Turned off | Every page and API shows live run state; caching would show stale statuses. |
+| B3 | How date cells are read | As Excel serial numbers converted to plain calendar dates (not JS Dates) | JS Dates shift by timezone; a serial is the exact day the manager typed. Handles the Mac 1904 date system too. |
+| B4 | A row with text only in ignored (extra) columns | Treated as blank and skipped | A stray note in a "Notes" column shouldn't produce "creator_id is blank" errors. |
+| B5 | Text like `#N/A` typed into a cell | Treated like an Excel error value | Same meaning for the manager whether it came from a formula or a paste. |
+| B6 | Too many invitations | Only `ERR_TOO_MANY_INVITATIONS` is reported for that sheet, not per-row errors | Keeps the error list readable; the file must be split anyway. |

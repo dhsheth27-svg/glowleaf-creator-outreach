@@ -1,0 +1,7 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_CAMPAIGN_MISSING",
+    "ERR_DELIVERABLES_MISSING"
+  ]
+}

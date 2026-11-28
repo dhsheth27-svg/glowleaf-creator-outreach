@@ -1,0 +1,12 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_CREATOR_EMAIL_MISSING"
+  ],
+  "rows": [
+    {
+      "code": "ERR_CREATOR_EMAIL_MISSING",
+      "row": 3
+    }
+  ]
+}

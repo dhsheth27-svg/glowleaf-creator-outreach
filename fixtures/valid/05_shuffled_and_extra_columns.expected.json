@@ -1,0 +1,17 @@
+{
+  "valid": true,
+  "invitationCount": 2,
+  "warnings": [
+    "W_EXTRA_COLUMNS"
+  ],
+  "fees": [
+    [
+      10000,
+      14000
+    ],
+    [
+      11000,
+      15000
+    ]
+  ]
+}

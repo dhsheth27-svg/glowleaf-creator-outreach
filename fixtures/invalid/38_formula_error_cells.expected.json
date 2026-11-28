@@ -1,0 +1,17 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_CELL_FORMULA_ERROR",
+    "ERR_CELL_FORMULA_ERROR"
+  ],
+  "rows": [
+    {
+      "code": "ERR_CELL_FORMULA_ERROR",
+      "row": 2
+    },
+    {
+      "code": "ERR_CELL_FORMULA_ERROR",
+      "row": 3
+    }
+  ]
+}

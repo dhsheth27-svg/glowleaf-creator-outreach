@@ -1,0 +1,7 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_CREATOR_EMAIL_MULTIPLE",
+    "ERR_MANAGER_EMAIL_MULTIPLE"
+  ]
+}

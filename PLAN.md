@@ -32,4 +32,8 @@ source of truth; CLAUDE.md holds the short rules.
    support both. Worth asking the instructor which, and whether validation errors should be HTTP 422 or 200
    (flag D8).
 
+4. **The template's own deadline is 2026-12-15.** From 16 December the example file fails with
+   `ERR_DEADLINE_PAST`, as the brief's rules require. If grading might run after that, set
+   `ALLOW_PAST_DEADLINE=true` (past dates become a warning). Worth confirming the grading date.
+
 Defaults for everything else the brief leaves open are in DECISIONS.md.

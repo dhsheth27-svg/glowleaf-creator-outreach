@@ -1,0 +1,8 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_FEE_NOT_NUMBER",
+    "ERR_FEE_NOT_NUMBER",
+    "ERR_FEE_NOT_NUMBER"
+  ]
+}

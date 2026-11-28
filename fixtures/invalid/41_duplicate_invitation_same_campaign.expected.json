@@ -1,0 +1,12 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_DUPLICATE_INVITATION"
+  ],
+  "rows": [
+    {
+      "code": "ERR_DUPLICATE_INVITATION",
+      "row": 3
+    }
+  ]
+}

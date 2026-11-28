@@ -1,0 +1,6 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_HEADER_MISSING_COLUMN"
+  ]
+}

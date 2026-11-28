@@ -1,0 +1,12 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_INVITE_UNKNOWN_CREATOR"
+  ],
+  "rows": [
+    {
+      "code": "ERR_INVITE_UNKNOWN_CREATOR",
+      "row": 3
+    }
+  ]
+}

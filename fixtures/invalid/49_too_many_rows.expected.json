@@ -1,0 +1,6 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_TOO_MANY_INVITATIONS"
+  ]
+}

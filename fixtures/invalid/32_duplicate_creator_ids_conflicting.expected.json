@@ -1,0 +1,12 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_CREATOR_ID_DUPLICATE"
+  ],
+  "rows": [
+    {
+      "code": "ERR_CREATOR_ID_DUPLICATE",
+      "row": 3
+    }
+  ]
+}

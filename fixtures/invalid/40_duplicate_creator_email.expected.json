@@ -1,0 +1,12 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_CREATOR_EMAIL_DUPLICATE"
+  ],
+  "rows": [
+    {
+      "code": "ERR_CREATOR_EMAIL_DUPLICATE",
+      "row": 3
+    }
+  ]
+}

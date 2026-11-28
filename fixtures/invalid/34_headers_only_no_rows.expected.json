@@ -1,0 +1,7 @@
+{
+  "valid": false,
+  "errors": [
+    "ERR_NO_CREATOR_ROWS",
+    "ERR_NO_INVITATION_ROWS"
+  ]
+}
