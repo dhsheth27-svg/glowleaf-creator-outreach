@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { log } from "./log";
+import { rateLimit } from "./rateLimit";
 import { issue } from "@/core/workbook/errors";
 import { env } from "./env";
 import { dispatchOutbox } from "./email/outbox";
@@ -24,6 +25,8 @@ export function later(fn: () => Promise<unknown>) {
 }
 
 export const handleUpload = safe(async (req: Request) => {
+  const limited = await rateLimit(req, "upload", env.RATE_LIMIT_UPLOADS_PER_MINUTE);
+  if (limited) return limited;
   const url = new URL(req.url);
   const flag = (url.searchParams.get("dryRun") ?? url.searchParams.get("dry_run") ?? url.searchParams.get("validateOnly") ?? "").toLowerCase();
   const dryRun = ["1", "true", "yes", "on"].includes(flag);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { api, notFound, readJson } from "@/server/http";
 import { simulateBounce } from "@/server/runs/simulate";
-import { notFoundInvite, resolveRunId, runRef, simDisabled } from "@/server/simHttp";
+import { notFoundInvite, resolveRunId, runRef, simGate } from "@/server/simHttp";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -9,7 +9,7 @@ export const maxDuration = 60;
 const Body = z.object({ runId: runRef.optional().nullable(), inviteId: z.string().trim().min(1).max(64) });
 
 export const POST = api(async (req: Request) => {
-  const off = simDisabled();
+  const off = await simGate(req);
   if (off) return off;
   const b = await readJson(req, Body);
   const runId = await resolveRunId(b.runId);

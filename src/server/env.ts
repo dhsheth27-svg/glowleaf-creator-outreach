@@ -50,6 +50,8 @@ const schema = z.object({
   MAX_INVITATIONS: int(500),
   DOUBLE_SUBMIT_WINDOW_SECONDS: int(10),
   SEND_RATE_PER_SECOND: int(2),
+  RATE_LIMIT_UPLOADS_PER_MINUTE: int(120),
+  RATE_LIMIT_SIMULATE_PER_MINUTE: int(600),
   APP_TIMEZONE: z.string().trim().min(1).catch("Asia/Kolkata"),
   GITHUB_REPO_URL: str,
   VERCEL_ENV: str,

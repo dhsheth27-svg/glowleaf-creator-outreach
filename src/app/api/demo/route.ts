@@ -5,7 +5,7 @@ import { createRun } from "@/server/runs/createRun";
 import { simulateReply } from "@/server/runs/simulate";
 import { BRIEF_SCRIPT, CAMPAIGN_SCRIPT, sampleWorkbook } from "@/server/samples";
 import { tickRun } from "@/server/scheduler/tick";
-import { simDisabled } from "@/server/simHttp";
+import { simGate } from "@/server/simHttp";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -14,7 +14,7 @@ const Body = z.object({ scenario: z.enum(["brief", "campaign", "broken"]).defaul
 
 /** One-click demo: upload a sample roster through the real pipeline and (optionally) play scripted replies. */
 export const POST = api(async (req: Request) => {
-  const off = simDisabled();
+  const off = await simGate(req);
   if (off) return off;
   const b = await readJson(req, Body);
   const { bytes, filename } = sampleWorkbook(b.scenario, b.manager);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { api, notFound, readJson } from "@/server/http";
 import { simulateReply } from "@/server/runs/simulate";
-import { notFoundInvite, resolveRunId, runRef, simDisabled } from "@/server/simHttp";
+import { notFoundInvite, resolveRunId, runRef, simGate } from "@/server/simHttp";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -18,7 +18,7 @@ const Body = z.object({
 
 /** Inject a creator reply through the exact same pipeline as real email. */
 export const POST = api(async (req: Request) => {
-  const off = simDisabled();
+  const off = await simGate(req);
   if (off) return off;
   const b = await readJson(req, Body);
   const runId = await resolveRunId(b.runId);

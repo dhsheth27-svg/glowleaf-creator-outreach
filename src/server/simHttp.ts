@@ -2,10 +2,15 @@ import { z } from "zod";
 import { env } from "./env";
 import { jsonError } from "./http";
 import { findRun } from "./runs/status";
+import { rateLimit } from "./rateLimit";
 
 // Shared bits for /api/simulate/* (SPEC §15.3). Disabled with SIMULATION_ENABLED=false.
 
-export const simDisabled = () => (env.SIMULATION_ENABLED ? null : jsonError(404, "SIMULATION_DISABLED", "The simulator is turned off on this deployment."));
+/** Disabled -> 404; too many calls -> 429; otherwise null (carry on). */
+export async function simGate(req: Request): Promise<Response | null> {
+  if (!env.SIMULATION_ENABLED) return jsonError(404, "SIMULATION_DISABLED", "The simulator is turned off on this deployment.");
+  return rateLimit(req, "simulate", env.RATE_LIMIT_SIMULATE_PER_MINUTE);
+}
 
 export const runRef = z.string().trim().min(1).max(64);
 
