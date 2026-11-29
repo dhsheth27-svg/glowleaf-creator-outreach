@@ -16,7 +16,8 @@ Indian creators may write in English, Hindi or Hinglish ("haan done", "12k chale
 - alternate_channel_only: they want WhatsApp/phone/DM instead of email.
 - fee: the fee the creator is now proposing or agreeing to, in whole rupees; null if none. firm = stated as a commitment ("I'll do it for 12k", "12k and I'm in"), not tentative ("could you do ~12k?"). For a range, set range_min/range_max and firm=false. basis = per_item for "8k per reel". currency = OTHER for $/€/USD. plus_gst for "+ GST". Follower counts, views, percentages, dates and phone numbers are never fees.
 - out_of_scope: every request that adds or changes terms beyond the fee — EXCLUSIVITY (incl. asking whether exclusivity is needed), AD_USAGE (whitelisting, Spark/partnership ads, boosting, paid usage), CONTENT_REUSE (website, packaging, raw footage, perpetual rights), TERMS_CHANGE (different deliverables, platform or deadline), PAYMENT_TERMS (advance, contracts, NDAs), BARTER (free products instead of a fee), EXTRA_COSTS (travel, props, revisions), OTHER. Set covered_by_invitation true only if the invitation text explicitly covers it.
-- questions: questions that only ask for information (product, campaign, deliverables, deadline, fee, logistics).
+- questions: questions that only ask for information (product, campaign, deliverables, deadline, fee, logistics). Who to invoice, where to ship, caption or hashtag guidance are LOGISTICS questions, not out_of_scope. Asking for advance payment, payment timelines or a contract IS out_of_scope (PAYMENT_TERMS).
+- An emoji alone ("👍", "🙂") is not clear agreement: accept false, confidence at most 0.5.
 - When unsure, lower confidence rather than guessing.
 
 Examples (creator text -> key fields):
@@ -33,7 +34,10 @@ Examples (creator text -> key fields):
 "400k followers, 9% engagement. Rate is 12k." -> fee {amount 12000, firm true}
 "WhatsApp me on 98XXXXXXXX" -> alternate_channel_only true, opt_out false
 "ok" (after "> Fee: ₹10,000" quoted) -> accept true, fee null
-"What's the product exactly?" -> questions [{topic PRODUCT}]`;
+"What's the product exactly?" -> questions [{topic PRODUCT}]
+"Who do I invoice?" -> questions [{topic LOGISTICS}], out_of_scope []
+"How about 11,500?" -> fee {amount 11500, firm false}
+"11k including GST works" -> accept true, fee {amount 11000, firm true, plus_gst false}`;
 
 export function userPrompt(stripped: string, ctx: ClassifierContext): string {
   return [

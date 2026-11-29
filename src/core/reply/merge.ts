@@ -12,6 +12,8 @@ export function merge(args: {
   isAutoReply: boolean;
   empty: boolean;
   threshold: number;
+  /** The creator's stripped text; used for checks that must not depend on the AI. */
+  text: string;
 }): ReplyInterpretation {
   const { rules, llm, amounts, threshold } = args;
   const base = llm ?? rules;
@@ -26,6 +28,17 @@ export function merge(args: {
       const explicit = amounts.filter((a) => a.explicit || a.amount >= 1000);
       fee = explicit.length === 1 && rules.fee ? rules.fee : null;
     }
+  }
+  // Where the rules read the same figure, their precise wording checks win: a question mark makes it tentative
+  // ("How about 11,500?"), "+ GST" must be written to count, and per-item / foreign currency is never dropped.
+  if (llm && fee && fee === llm.fee && rules.fee && rules.fee.amount === fee.amount) {
+    fee = {
+      ...fee,
+      firm: fee.firm && rules.fee.firm,
+      plusGst: rules.fee.plusGst,
+      basis: fee.basis === "per_item" || rules.fee.basis === "per_item" ? "per_item" : fee.basis,
+      currency: fee.currency === "OTHER" || rules.fee.currency === "OTHER" ? "OTHER" : fee.currency,
+    };
   } else if (llm && !llm.fee && rules.fee && (rules.fee.basis === "per_item" || rules.fee.currency === "OTHER" || rules.fee.plusGst)) {
     // The LLM missed a fee the rules see as needing a clarification; keep the safer reading.
     fee = rules.fee;
@@ -37,6 +50,8 @@ export function merge(args: {
   }
 
   const confident = base.confidence >= threshold;
+  // An emoji or punctuation alone ("👍") is never a clear yes (SPEC §9.4 P10): ask once instead.
+  const wordless = !/[\p{L}\p{N}]/u.test(args.text);
   return {
     isBounce: args.isBounce,
     isAutoReply: args.isAutoReply || Boolean(llm?.isAutoReply) || rules.isAutoReply,
@@ -45,7 +60,7 @@ export function merge(args: {
     decline: confident ? base.decline : false,
     // A plain, unhedged yes the rules are sure about still counts when the AI was unsure (e.g. "yesss count me innnn").
     // Never when a fee is named: "yes 12k" must not become a yes to the standard fee.
-    accept: (confident && base.accept) || (rules.accept && rules.confidence >= 0.9 && !rules.fee && !base.decline && !optOut),
+    accept: !wordless && ((confident && base.accept) || (rules.accept && rules.confidence >= 0.9 && !rules.fee && !base.decline && !optOut)),
     fee: confident ? fee : null,
     outOfScope: [...outOfScope.values()],
     questions: (base.questions.length ? base.questions : rules.questions).filter((q) => /\p{L}/u.test(q.text)),

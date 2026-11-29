@@ -50,7 +50,7 @@ export function setup(opts: { S?: number; M?: number; deliverables?: string; pro
       "[INV-001] Glowleaf x Riya Kapoor - Glow Serum Launch",
     );
     const rules = rulesRead(pre.stripped, { campaign: ctx.campaign, product: ctx.product, deliverables: ctx.deliverables, postDeadline: ctx.postDeadline });
-    return merge({ rules, llm: null, amounts: extractAmounts(pre.stripped), isBounce: pre.isBounce, isAutoReply: pre.isAutoReply, empty: !pre.stripped, threshold: 0.7 });
+    return merge({ rules, llm: null, amounts: extractAmounts(pre.stripped), isBounce: pre.isBounce, isAutoReply: pre.isAutoReply, empty: !pre.stripped, text: pre.stripped, threshold: 0.7 });
   };
 
   return {

@@ -10,7 +10,7 @@ const llm = (o: Partial<Reading>): Reading => ({
   questions: [], language: "en", injectionAttempt: false, confidence: 0.95, summary: "llm", ...o,
 });
 const run = (text: string, l: Reading | null, threshold = 0.7) =>
-  merge({ rules: rulesRead(text, terms), llm: l, amounts: extractAmounts(text), isBounce: false, isAutoReply: false, empty: !text, threshold });
+  merge({ rules: rulesRead(text, terms), llm: l, amounts: extractAmounts(text), isBounce: false, isAutoReply: false, empty: !text, text, threshold });
 const fee = (amount: number, o = {}) => ({ amount, firm: true, rangeMin: null, rangeMax: null, basis: "total" as const, currency: "INR" as const, plusGst: false, raw: "", ...o });
 
 describe("merge (SPEC §10.6)", () => {
@@ -77,5 +77,22 @@ describe("merge: unsure AI", () => {
   });
   it("drops wordless 'questions'", () => {
     expect(run("??", llm({ questions: [{ topic: "OTHER", text: "??" }] })).questions).toEqual([]);
+  });
+});
+
+describe("merge: code-level checks over the AI", () => {
+  const llmFee = (amount: number, o = {}) => llm({ accept: true, fee: fee(amount, o) });
+  it("an emoji alone is never a yes", () => {
+    expect(run("👍", llm({ accept: true, confidence: 0.95 })).accept).toBe(false);
+  });
+  it("a question mark keeps a fee tentative even if the AI says firm", () => {
+    expect(run("How about 11,500?", llmFee(11500, { firm: true })).fee?.firm).toBe(false);
+  });
+  it("'including GST' is not '+ GST'", () => {
+    expect(run("11k including GST works", llmFee(11000, { plusGst: true })).fee?.plusGst).toBe(false);
+  });
+  it("per-item and foreign currency are kept from the rules", () => {
+    expect(run("8k per reel", llmFee(8000)).fee?.basis).toBe("per_item");
+    expect(run("$200 works", llmFee(200)).fee?.currency).toBe("OTHER");
   });
 });

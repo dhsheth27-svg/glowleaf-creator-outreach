@@ -82,7 +82,7 @@ export async function processInbound(input: InboundInput): Promise<InboundResult
   }
   const merged = merge({
     rules, llm, amounts: extractAmounts(pre.stripped), isBounce: pre.isBounce || Boolean(input.forceBounce),
-    isAutoReply: pre.isAutoReply, empty: !pre.stripped && !pre.isBounce, threshold: settings.threshold,
+    isAutoReply: pre.isAutoReply, empty: !pre.stripped && !pre.isBounce, text: pre.stripped, threshold: settings.threshold,
   });
 
   const result = await db.transaction(async (tx) => {
