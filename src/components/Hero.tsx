@@ -1,12 +1,11 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { PortfolioStats } from "@/server/runs/status";
-import { Bottle } from "./Bottle";
 import { btn, inrCompact } from "./ui";
 
 const HEADLINE = "Creator deals, closed in a day and never above budget.";
 
-/** Editorial hero: headline left, promise + actions right, an oversized wordmark with the serum bottle, and a live mini-dashboard. */
+/** Editorial hero: headline left, promise + actions right, an oversized wordmark and a live mini-dashboard. */
 export function Hero({ stats }: { stats: PortfolioStats | null }) {
   return (
     <section className="glow-border relative overflow-hidden rounded-[32px]" style={{ "--glow-bg": "var(--surface)" } as CSSProperties}>
@@ -29,10 +28,9 @@ export function Hero({ stats }: { stats: PortfolioStats | null }) {
         </div>
       </div>
 
-      {/* The full name always fits: sized to the width, with the still bottle tucked behind its last letters. */}
+      {/* The full name always fits: sized to the width. */}
       <div className="relative flex items-end justify-between gap-6 px-4 pb-6 pt-6 sm:px-8 sm:pb-8">
         <div className="relative min-w-0">
-          <Bottle className="pointer-events-none absolute bottom-[6%] left-[60%] z-0 h-[155%] w-auto rotate-[10deg] drop-shadow-[0_30px_40px_rgba(140,80,6,0.35)]" />
           <div aria-hidden className="relative z-10 select-none whitespace-nowrap pb-[0.06em] text-[clamp(60px,21vw,250px)] font-semibold leading-[0.88] tracking-[-0.07em] lg:text-[clamp(60px,16.5vw,245px)]">
             {"glowleaf".split("").map((c, i) => (
               <span key={i} className="letter" style={{ "--i": i } as CSSProperties}>{c}</span>
