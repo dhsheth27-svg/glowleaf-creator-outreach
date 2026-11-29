@@ -2,7 +2,8 @@
 
 import type { PortfolioStats } from "@/server/runs/status";
 import { ColumnChart, SegmentedBar, TableView } from "./charts";
-import { Card, inr, inrCompact, Stat, STATUS_ORDER, STATUS_STYLE } from "./ui";
+import { CountUp, Reveal } from "./motion";
+import { Card, inr, Stat, STATUS_ORDER, STATUS_STYLE } from "./ui";
 
 /** Everything across every run: outcomes, money, activity. */
 export function PortfolioDashboard({ s }: { s: PortfolioStats }) {
@@ -13,26 +14,28 @@ export function PortfolioDashboard({ s }: { s: PortfolioStats }) {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Stat label="Agreed in fees" value={inrCompact(s.agreed)} hint={`${s.counts.CONFIRMED} creators confirmed`} accent />
-        <Stat label="Kept below approved max" value={inrCompact(s.keptBelowMax)} hint="money not spent" />
-        <Stat label="Confirm rate" value={s.confirmRate == null ? "—" : `${s.confirmRate}%`} hint="of finished invitations" />
-        <Stat label="Invitations" value={s.invitations.toLocaleString("en-IN")} hint={`${s.counts.IN_PROGRESS} still in progress`} />
-        <Stat label="Runs" value={s.runs} hint={`${s.runsComplete} complete`} />
-        <Stat label="Time to lock" value={s.avgMinutesToComplete == null ? "—" : `${s.avgMinutesToComplete} min`} hint="average, vs ~9 days by hand" />
+        {[
+          <Stat key="a" label="Agreed in fees" value={<CountUp value={s.agreed} format="inrCompact" />} hint={`${s.counts.CONFIRMED} creators confirmed`} accent />,
+          <Stat key="b" label="Kept below approved max" value={<CountUp value={s.keptBelowMax} format="inrCompact" />} hint="money not spent" />,
+          <Stat key="c" label="Confirm rate" value={<CountUp value={s.confirmRate} format="pct" />} hint="of finished invitations" />,
+          <Stat key="d" label="Invitations" value={<CountUp value={s.invitations} />} hint={`${s.counts.IN_PROGRESS} still in progress`} />,
+          <Stat key="e" label="Runs" value={<CountUp value={s.runs} />} hint={`${s.runsComplete} complete`} />,
+          <Stat key="f" label="Time to lock" value={<CountUp value={s.avgMinutesToComplete} format="min" />} hint="average, vs ~9 days by hand" />,
+        ].map((el, i) => <Reveal key={i} delay={i * 70}>{el}</Reveal>)}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-5">
+      <Reveal className="grid gap-5 lg:grid-cols-5">
         <Card title="Where every invitation ended" className="lg:col-span-3">
           <SegmentedBar segments={segments} height={22} />
           <TableView head={["Status", "Invitations"]} rows={segments.map((x) => [x.label, x.value])} />
         </Card>
         <Card title="Budget used" className="lg:col-span-2">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-3xl font-semibold tabular-nums tracking-tight">{usedPct}%</span>
+            <span className="text-3xl font-semibold tracking-tight"><CountUp value={usedPct} format="pct" /></span>
             <span className="text-xs text-muted">of approved maximums, on confirmed deals</span>
           </div>
           <div className="group relative mt-4 h-3 rounded-full bg-accent-soft" title={`${inr(s.agreed)} of ${inr(approvedMax)}`}>
-            <div className="h-full rounded-full bg-accent transition-all duration-300 group-hover:brightness-110" style={{ width: `${usedPct}%` }} />
+            <div className="grow-x h-full rounded-full bg-accent transition-[filter] duration-300 group-hover:brightness-110" style={{ width: `${usedPct}%`, "--d": "200ms" } as React.CSSProperties} />
           </div>
           <div className="mt-2 flex justify-between text-xs text-muted">
             <span>Agreed {inr(s.agreed)}</span>
@@ -40,9 +43,9 @@ export function PortfolioDashboard({ s }: { s: PortfolioStats }) {
           </div>
           <p className="mt-4 text-xs text-muted">{s.atStandard} of {s.counts.CONFIRMED} confirmed at the standard fee. No deal can close above its maximum.</p>
         </Card>
-      </div>
+      </Reveal>
 
-      <div className="grid gap-5 lg:grid-cols-5">
+      <Reveal className="grid gap-5 lg:grid-cols-5">
         <Card title="Runs, last 14 days" className="lg:col-span-3">
           <div className="pl-6">
             <ColumnChart points={s.runsPerDay.map((d) => ({ label: d.label, value: d.value }))} unit=" runs" />
@@ -52,19 +55,19 @@ export function PortfolioDashboard({ s }: { s: PortfolioStats }) {
         <Card title="Inbox & outbox" className="lg:col-span-2">
           <dl className="grid grid-cols-2 gap-4">
             {[
-              ["Emails sent", s.emailsSent.toLocaleString("en-IN")],
-              ["Replies read", s.repliesRead.toLocaleString("en-IN")],
-              ["Read by AI + rules", `${aiPct}%`],
-              ["Blocked by safety checks", s.emailsBlocked.toLocaleString("en-IN")],
+              ["Emails sent", <CountUp key="1" value={s.emailsSent} />],
+              ["Replies read", <CountUp key="2" value={s.repliesRead} />],
+              ["Read by AI + rules", <CountUp key="3" value={aiPct} format="pct" />],
+              ["Blocked by safety checks", <CountUp key="4" value={s.emailsBlocked} />],
             ].map(([k, v]) => (
-              <div key={k} className="rounded-2xl bg-background/60 p-3 transition hover:bg-brand-soft">
+              <div key={k as string} className="rounded-2xl bg-background/60 p-3 transition hover:bg-brand-soft">
                 <dt className="text-xs text-muted">{k}</dt>
                 <dd className="mt-1 text-xl font-semibold tabular-nums">{v}</dd>
               </div>
             ))}
           </dl>
         </Card>
-      </div>
+      </Reveal>
     </div>
   );
 }

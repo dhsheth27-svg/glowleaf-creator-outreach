@@ -45,9 +45,9 @@ export function Card({ title, children, actions, className = "", hover = true }:
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 export const btn = {
-  primary: `inline-flex items-center justify-center gap-2 rounded-full bg-brand px-6 py-3 text-[13px] font-medium uppercase tracking-[0.1em] text-background transition duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 ${focus}`,
-  secondary: `inline-flex items-center justify-center gap-2 rounded-full border border-foreground/80 px-6 py-3 text-[13px] font-medium uppercase tracking-[0.1em] transition duration-200 hover:bg-brand hover:text-background disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
-  small: `inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium transition duration-150 hover:border-foreground hover:bg-brand hover:text-background disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface-2 disabled:hover:text-foreground ${focus}`,
+  primary: `press inline-flex items-center justify-center gap-2 rounded-full bg-brand px-6 py-3 text-[13px] font-medium uppercase tracking-[0.1em] text-background transition duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 ${focus}`,
+  secondary: `press inline-flex items-center justify-center gap-2 rounded-full border border-foreground/80 px-6 py-3 text-[13px] font-medium uppercase tracking-[0.1em] transition duration-200 hover:bg-brand hover:text-background disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
+  small: `press inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium transition duration-150 hover:border-foreground hover:bg-brand hover:text-background disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface-2 disabled:hover:text-foreground ${focus}`,
 };
 
 export function Spinner({ label = "Working…" }: { label?: string }) {

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RunStatus } from "@/server/runs/status";
 import { FeeRanges, SegmentedBar, TableView } from "./charts";
-import { btn, Card, fmtDuration, fmtTime, inr, inrCompact, Spinner, Stat, StatusBadge, STATUS_ORDER, STATUS_STYLE, type Status } from "./ui";
+import { Confetti, CountUp } from "./motion";
+import { btn, Card, fmtDuration, fmtTime, inr, Spinner, Stat, StatusBadge, STATUS_ORDER, STATUS_STYLE, type Status } from "./ui";
 
 type Inv = RunStatus["invitations"][number];
 type Out = { id: string; direction: "OUT"; inviteId: string | null; kind: string; to: string; subject: string; text: string; status: string; createdAt: string; sentAt: string | null; lastError: string | null };
@@ -51,6 +52,10 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
   const [filter, setFilter] = useState<string>("ALL");
   // Wall-clock bookkeeping lives in state set from callbacks, so rendering stays pure.
   const [clock, setClock] = useState({ now: 0, fetchedAt: 0 });
+  // Rows whose state just changed glow once; the run finishing while you watch earns confetti.
+  const [flashing, setFlashing] = useState<Set<string>>(new Set());
+  const [celebrate, setCelebrate] = useState(false);
+  const prev = useRef<{ states: Map<string, string>; status: string | null }>({ states: new Map(), status: initial?.status ?? null });
 
   const load = useCallback(async () => {
     try {
@@ -60,8 +65,21 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
         fetch(`/api/runs/${runId}/events`, { cache: "no-store" }).then((r) => r.json()),
         fetch(`/api/unmatched`, { cache: "no-store" }).then((r) => r.json()),
       ]);
-      if (s.ok) setStatus(s);
-      else setLoadError(s.error?.message ?? "Couldn't load this run.");
+      if (s.ok) {
+        const before = prev.current;
+        const changed = new Set<string>();
+        for (const i of s.invitations as Inv[]) {
+          const was = before.states.get(i.inviteId);
+          if (was && was !== i.state) changed.add(i.inviteId);
+        }
+        if (changed.size) {
+          setFlashing(changed);
+          setTimeout(() => setFlashing(new Set()), 1900);
+        }
+        if (before.status === "RUNNING" && s.status === "COMPLETE") setCelebrate(true);
+        prev.current = { states: new Map((s.invitations as Inv[]).map((i) => [i.inviteId, i.state])), status: s.status };
+        setStatus(s);
+      } else setLoadError(s.error?.message ?? "Couldn't load this run.");
       if (m.ok) setMsgs({ outbound: m.outbound, inbound: m.inbound });
       if (e.ok) setEvents(e.events);
       if (u.ok) setUnmatched(u.emails);
@@ -109,6 +127,14 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
   const left = new Date(status.hardDeadlineAt).getTime() - runNow;
   const invs = status.invitations.filter((i) => filter === "ALL" || i.status === filter);
   const selected = status.invitations.find((i) => i.inviteId === open);
+  const nextAt = status.invitations.filter((i) => i.nextActionAt && i.status === "IN_PROGRESS").map((i) => new Date(i.nextActionAt!).getTime()).sort((a, b) => a - b)[0];
+  const nextIn = nextAt ? Math.max(0, Math.round((nextAt - runNow) / 60000)) : null;
+  const headline =
+    status.status === "COMPLETE"
+      ? `All done. ${status.counts.CONFIRMED} confirmed, ${status.counts.DECLINED} declined, ${status.counts.NO_RESPONSE} no response, ${status.counts.ESCALATED} for your decision — and the summary is in your inbox.`
+      : status.counts.IN_PROGRESS === status.invitations.length && status.counts.IN_PROGRESS > 0 && !status.invitations.some((i) => i.flags.engaged)
+        ? `Invitations are out to all ${status.invitations.length} creators. Waiting for replies${nextIn != null ? ` — reminders go out in ${nextIn} min` : ""}.`
+        : `${status.counts.IN_PROGRESS} creator${status.counts.IN_PROGRESS === 1 ? " is" : "s are"} still being chased${nextIn != null ? `; the next follow-up happens in ${nextIn} min` : ""}. ${status.counts.CONFIRMED} confirmed so far.`;
 
   return (
     <div className="space-y-6">
@@ -132,6 +158,16 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
         </div>
       </div>
 
+      <Confetti fire={celebrate} />
+      <p role="status" aria-live="polite" className="pop flex items-start gap-3 rounded-3xl border border-border bg-surface-2 px-5 py-4 text-lg leading-snug" style={{ "--d": "150ms" } as React.CSSProperties}>
+        <span aria-hidden className="mt-1.5 flex h-3 w-3 shrink-0 items-center justify-center">
+          {status.status === "COMPLETE"
+            ? <span className="h-3 w-3 rounded-full" style={{ background: "var(--st-confirmed)" }} />
+            : <span className="relative flex h-3 w-3"><span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: "var(--st-progress)" }} /><span className="relative h-3 w-3 rounded-full" style={{ background: "var(--st-progress)" }} /></span>}
+        </span>
+        <span>{headline}</span>
+      </p>
+
       {loadError && <p role="alert" className="rounded-xl bg-warn-soft px-4 py-2 text-sm text-warn">{loadError}</p>}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -140,7 +176,7 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
         {(["CONFIRMED", "ESCALATED", "DECLINED", "NO_RESPONSE"] as const).map((k) => (
           <button key={k} type="button" onClick={() => setFilter(filter === k ? "ALL" : k)} className={`lift rounded-2xl border p-4 text-left ${filter === k ? "border-foreground bg-surface-2" : "border-border bg-surface-2"}`} aria-pressed={filter === k}>
             <StatusBadge status={k} />
-            <div className="mt-2 text-2xl font-semibold tabular-nums tracking-tight">{status.counts[k]}</div>
+            <div className="mt-2 text-2xl font-semibold tracking-tight"><CountUp value={status.counts[k]} duration={600} /></div>
             <div className="text-xs text-muted">{filter === k ? "Showing only these · click to clear" : "Click to filter"}</div>
           </button>
         ))}
@@ -150,8 +186,8 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
         <Card title="Where this run stands" className="lg:col-span-2">
           <SegmentedBar segments={STATUS_ORDER.map((k: Status) => ({ key: k, label: STATUS_STYLE[k].label, value: status.counts[k], color: STATUS_STYLE[k].color }))} height={22} />
           <div className="mt-5 grid grid-cols-2 gap-3">
-            <Stat label="Agreed" value={inrCompact(status.metrics.totalAgreed)} hint={`${status.metrics.confirmed} confirmed`} accent />
-            <Stat label="Kept below max" value={inrCompact(status.metrics.keptBelowMaximum)} hint="on confirmed deals" />
+            <Stat label="Agreed" value={<CountUp value={status.metrics.totalAgreed} format="inrCompact" />} hint={`${status.metrics.confirmed} confirmed`} accent />
+            <Stat label="Kept below max" value={<CountUp value={status.metrics.keptBelowMaximum} format="inrCompact" />} hint="on confirmed deals" />
           </div>
           <TableView head={["Status", "Invitations"]} rows={STATUS_ORDER.map((k) => [STATUS_STYLE[k].label, status.counts[k]])} />
         </Card>
@@ -175,12 +211,12 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
             actions={filter !== "ALL" ? <button className={btn.small} onClick={() => setFilter("ALL")}>Show all</button> : undefined}
           >
             <div className="-mx-6 overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
+              <table className="w-full min-w-[560px] text-left text-sm sm:min-w-[720px]">
                 <thead className="text-[11px] uppercase tracking-[0.12em] text-muted">
                   <tr>
                     <th scope="col" className="px-5 py-2">Invite</th>
                     <th scope="col" className="px-3 py-2">Creator</th>
-                    <th scope="col" className="px-3 py-2 text-right">Std / max</th>
+                    <th scope="col" className="hidden px-3 py-2 text-right sm:table-cell">Std / max</th>
                     <th scope="col" className="px-3 py-2">Where it stands</th>
                     <th scope="col" className="px-3 py-2 text-right">Offer / fee</th>
                     <th scope="col" className="px-5 py-2">Status</th>
@@ -188,7 +224,7 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
                 </thead>
                 <tbody>
                   {invs.map((i) => (
-                    <tr key={i.id} className="group cursor-pointer border-t border-border align-top transition-colors hover:bg-background/70" onClick={() => setOpen(i.inviteId)}>
+                    <tr key={i.id} className={`group cursor-pointer border-t border-border align-top transition-colors hover:bg-background/70 ${flashing.has(i.inviteId) ? "flash" : ""}`} onClick={() => setOpen(i.inviteId)}>
                       <td className="whitespace-nowrap px-5 py-3 font-mono text-xs">
                         <button type="button" className="underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand" onClick={(e) => { e.stopPropagation(); setOpen(i.inviteId); }}>{i.inviteId}</button>
                       </td>
@@ -196,7 +232,7 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
                         <div className="font-medium transition group-hover:translate-x-0.5">{i.creatorName}</div>
                         <div className="text-xs text-muted">{i.niche || "—"} · {i.creatorEmail}</div>
                       </td>
-                      <td className="px-3 py-3 text-right tabular-nums text-muted">{inr(i.standardFee)}<br />{inr(i.maxFee)}</td>
+                      <td className="hidden px-3 py-3 text-right tabular-nums text-muted sm:table-cell">{inr(i.standardFee)}<br />{inr(i.maxFee)}</td>
                       <td className="px-3 py-3">
                         <div>{i.stage}</div>
                         {i.status !== "IN_PROGRESS" && <div className="text-xs text-muted">{i.reason}</div>}
@@ -397,7 +433,7 @@ function ActivityFeed({ events, onOpen }: { events: Ev[]; onOpen: (id: string) =
       {!events.length ? <p className="text-sm text-muted">Nothing yet.</p> : (
         <ol className="relative space-y-3 border-l border-border pl-4">
           {shown.map((e) => (
-            <li key={e.id} className="text-sm">
+            <li key={e.id} className="slide-in text-sm">
               <span aria-hidden className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-brand" />
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
                 <time>{fmtTime(e.at)}</time>

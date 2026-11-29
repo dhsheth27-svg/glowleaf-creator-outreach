@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useInView } from "./motion";
 
 // Small hand-built charts (no chart library). Thin marks, 2px surface gaps, recessive axes,
 // a hover/focus tooltip on every mark, a legend for >= 2 series, and a table view behind a disclosure.
@@ -36,6 +37,7 @@ export type Segment = { key: string; label: string; value: number; color: string
 /** One whole split into parts (e.g. invitations by status). Legend below, tooltip per segment. */
 export function SegmentedBar({ segments, total, unit = "invitation", height = 18 }: { segments: Segment[]; total?: number; unit?: string; height?: number }) {
   const { ref, show, hide, node } = useTip();
+  const { ref: viewRef, inView } = useInView<HTMLDivElement>();
   const sum = total ?? segments.reduce((s, x) => s + x.value, 0);
   const shown = segments.filter((s) => s.value > 0);
   const pct = (v: number) => (sum ? Math.round((v / sum) * 100) : 0);
@@ -44,7 +46,7 @@ export function SegmentedBar({ segments, total, unit = "invitation", height = 18
       {sum === 0 ? (
         <div className="rounded-full bg-brand-soft" style={{ height }} aria-label="No data yet" />
       ) : (
-        <div className="flex w-full gap-[2px]" style={{ height }} role="img" aria-label={shown.map((s) => `${s.label} ${s.value}`).join(", ")}>
+        <div ref={viewRef} className={`flex w-full gap-[2px] ${inView ? "grow-x" : "opacity-0"}`} style={{ height }} role="img" aria-label={shown.map((s) => `${s.label} ${s.value}`).join(", ")}>
           {shown.map((s, i) => (
             <button
               type="button"
@@ -83,6 +85,7 @@ export function ColumnChart({ points, height = 140, format = (v: number) => Stri
   unit?: string;
 }) {
   const { ref, show, hide, node } = useTip();
+  const { ref: viewRef, inView } = useInView<HTMLDivElement>();
   const max = Math.max(1, ...points.map((p) => p.value));
   // Whole-number ticks at 0, half and top.
   const nice = max <= 2 ? 2 : max <= 4 ? 4 : max <= 10 ? 10 : Math.ceil(max / 10) * 10;
@@ -94,8 +97,8 @@ export function ColumnChart({ points, height = 140, format = (v: number) => Stri
             <span className="absolute -top-2.5 right-full mr-2 text-[10px] tabular-nums text-muted">{format(Math.round(nice * f))}</span>
           </div>
         ))}
-        <div className="absolute inset-0 ml-0 flex items-end gap-[2px]">
-          {points.map((p) => (
+        <div ref={viewRef} className="absolute inset-0 ml-0 flex items-end gap-[2px]">
+          {points.map((p, i) => (
             <button
               type="button"
               key={p.label}
@@ -107,8 +110,8 @@ export function ColumnChart({ points, height = 140, format = (v: number) => Stri
               onBlur={hide}
             >
               <span
-                className="w-full max-w-[24px] rounded-t-[4px] bg-foreground transition-all duration-200 group-hover:bg-accent"
-                style={{ height: `${(p.value / nice) * 100}%`, minHeight: p.value ? 3 : 0 }}
+                className={`w-full max-w-[24px] rounded-t-[4px] bg-foreground transition-colors duration-200 group-hover:bg-accent ${inView ? "grow-y" : "scale-y-0"}`}
+                style={{ height: `${(p.value / nice) * 100}%`, minHeight: p.value ? 3 : 0, "--d": `${i * 45}ms` } as CSSProperties}
               />
             </button>
           ))}
@@ -132,6 +135,7 @@ export type FeeRow = { id: string; label: string; standard: number; max: number;
  */
 export function FeeRanges({ rows, onPick }: { rows: FeeRow[]; onPick?: (id: string) => void }) {
   const { ref, show, hide, node } = useTip();
+  const { ref: viewRef, inView } = useInView<HTMLUListElement>();
   if (!rows.length) return <p className="text-sm text-muted">No invitations yet.</p>;
   const hi = Math.max(...rows.map((r) => r.max)) * 1.05;
   const lo = Math.max(0, Math.min(...rows.map((r) => Math.min(r.standard, r.fee ?? r.standard))) * 0.85);
@@ -139,8 +143,8 @@ export function FeeRanges({ rows, onPick }: { rows: FeeRow[]; onPick?: (id: stri
   const fmt = (n: number) => "₹" + new Intl.NumberFormat("en-IN").format(n);
   return (
     <div ref={ref} className="relative">
-      <ul className="space-y-2.5">
-        {rows.map((r) => (
+      <ul ref={viewRef} className="space-y-2.5">
+        {rows.map((r, i) => (
           <li key={r.id}>
             <button
               type="button"
@@ -155,12 +159,12 @@ export function FeeRanges({ rows, onPick }: { rows: FeeRow[]; onPick?: (id: stri
               <span className="truncate font-mono text-xs">{r.label}</span>
               <span className="relative h-4">
                 <span className="absolute inset-x-0 top-1/2 h-px bg-border" />
-                <span className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-brand-soft transition group-hover:bg-accent-soft" style={{ left: x(r.standard), width: `calc(${x(r.max)} - ${x(r.standard)})` }} />
+                <span className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-brand-soft transition-colors group-hover:bg-accent-soft ${inView ? "grow-x" : "opacity-0"}`} style={{ left: x(r.standard), width: `calc(${x(r.max)} - ${x(r.standard)})`, "--d": `${i * 50}ms` } as CSSProperties} />
                 <span className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-muted" style={{ left: x(r.max) }} aria-hidden />
                 {r.fee != null && (
                   <span
-                    className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface transition group-hover:scale-125"
-                    style={{ left: x(r.fee), background: r.color }}
+                    className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface transition-[scale] group-hover:scale-125 ${inView ? "slide-dot" : "opacity-0"}`}
+                    style={{ left: x(r.fee), background: r.color, "--from": x(r.standard), "--d": `${300 + i * 50}ms` } as CSSProperties}
                   />
                 )}
               </span>

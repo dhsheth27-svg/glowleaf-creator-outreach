@@ -30,9 +30,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="text-[28px] font-semibold leading-none tracking-[-0.05em] transition hover:opacity-70" aria-label="Glowleaf Outreach home">
               glowleaf<span className="text-accent">.</span>
             </Link>
-            <nav aria-label="Main" className="order-3 flex w-full gap-1 overflow-x-auto text-[13px] uppercase tracking-[0.1em] sm:order-none sm:w-auto">
+            <nav aria-label="Main" className="order-3 -mx-3 flex w-[calc(100%+1.5rem)] gap-0.5 overflow-x-auto text-[12px] uppercase tracking-[0.08em] sm:order-none sm:mx-0 sm:w-auto sm:gap-1 sm:text-[13px] sm:tracking-[0.1em]">
               {NAV.map(([href, label]) => (
-                <Link key={href} href={href} className="relative whitespace-nowrap rounded-full px-3 py-1.5 text-muted transition hover:bg-brand-soft hover:text-foreground">{label}</Link>
+                <Link key={href} href={href} className={`relative whitespace-nowrap rounded-full px-3 py-1.5 text-muted transition hover:bg-brand-soft hover:text-foreground ${label === "Dashboard" ? "hidden sm:inline" : ""}`}>{label}</Link>
               ))}
             </nav>
             <div className="flex items-center gap-3">
