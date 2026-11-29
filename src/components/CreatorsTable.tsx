@@ -52,7 +52,7 @@ export function CreatorsTable({ rows }: { rows: CreatorRow[] }) {
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((r, i) => (
             <Reveal as="li" key={r.email} delay={Math.min(i, 8) * 40}>
-              <div className="lift h-full rounded-3xl border border-border bg-surface-2 p-5">
+              <div className="lift tilt h-full rounded-3xl border border-border bg-surface-2 p-5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="truncate text-lg font-medium tracking-tight">{r.name}</div>

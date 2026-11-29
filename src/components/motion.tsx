@@ -127,3 +127,31 @@ export function Ticker({ items }: { items: string[] }) {
     </div>
   );
 }
+
+/** A short amber line that draws itself when scrolled into view (under section eyebrows). */
+export function DrawLine({ className = "" }: { className?: string }) {
+  const { ref, inView } = useInView<HTMLSpanElement>();
+  return <span ref={ref} aria-hidden className={`block h-[3px] w-12 rounded-full bg-accent ${inView ? "grow-x" : "scale-x-0"} ${className}`} style={{ "--d": "150ms" } as CSSProperties} />;
+}
+
+export type ToastItem = { id: number; title: string; body?: string; icon?: string };
+
+/** Little notes that pop up bottom-right and leave on their own. */
+export function Toasts({ items }: { items: ToastItem[] }) {
+  return (
+    <div aria-live="polite" className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-[300px] max-w-[calc(100vw-2.5rem)] flex-col gap-2">
+      {items.map((t) => (
+        <div key={t.id} className="toast flex items-start gap-3 rounded-2xl border border-border bg-surface-2 p-3 shadow-[var(--shadow-lift)]">
+          <span aria-hidden className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand text-background">
+            <span className="fly absolute">{t.icon ?? "✉"}</span>
+            <span className="opacity-90">{t.icon ?? "✉"}</span>
+          </span>
+          <div className="min-w-0">
+            <div className="text-sm font-medium">{t.title}</div>
+            {t.body && <div className="truncate text-xs text-muted">{t.body}</div>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

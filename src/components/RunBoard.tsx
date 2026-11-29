@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RunStatus } from "@/server/runs/status";
 import { FeeRanges, SegmentedBar, TableView } from "./charts";
-import { Confetti, CountUp } from "./motion";
+import { Confetti, CountUp, Toasts, type ToastItem } from "./motion";
 import { BudgetGuardrail, CampaignTimeline, InsightsPanel } from "./RunExtras";
 import { btn, Card, fmtDuration, fmtTime, inr, Spinner, Stat, StatusBadge, STATUS_ORDER, STATUS_STYLE, type Status } from "./ui";
 
@@ -278,6 +278,13 @@ function Simulator({ runId, status, onChange }: { runId: string; status: RunStat
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<SimResult | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastId = useRef(0);
+  const toast = (t: Omit<ToastItem, "id">) => {
+    const id = ++toastId.current;
+    setToasts((xs) => [...xs.slice(-3), { ...t, id }]);
+    setTimeout(() => setToasts((xs) => xs.filter((x) => x.id !== id)), 3900);
+  };
   const inv = status.invitations.find((i) => i.inviteId === inviteId);
   const list = useMemo(() => presets(inv), [inv]);
 
@@ -299,6 +306,12 @@ function Simulator({ runId, status, onChange }: { runId: string; status: RunStat
     if (!inviteId) return;
     const r = await post("/api/simulate/reply", { runId, inviteId, text: t, autoReply }, "Reading the reply…");
     setResult(r.ok === false ? { inviteId, error: r.error?.message } : { ...r, inviteId });
+    if (r.ok !== false) {
+      const sent = (r.emailsQueued ?? []) as { kind: string; to: string }[];
+      if (r.status === "CONFIRMED") toast({ icon: "🎉", title: `${inviteId} confirmed`, body: r.finalFee ? `at ₹${new Intl.NumberFormat("en-IN").format(r.finalFee)}` : undefined });
+      for (const e of sent) toast({ icon: e.kind === "ESCALATION_MANAGER" ? "⚑" : "✉", title: `${KIND_LABEL[e.kind] ?? e.kind} sent`, body: `to ${e.to}` });
+      if (!sent.length && r.status !== "CONFIRMED") toast({ icon: "·", title: `${inviteId}: no email needed`, body: r.explanation });
+    }
   }
   async function bounce() {
     const r = await post("/api/simulate/bounce", { runId, inviteId }, "Simulating a bounce…");
@@ -307,10 +320,12 @@ function Simulator({ runId, status, onChange }: { runId: string; status: RunStat
   async function clock(body: Record<string, unknown>, label: string) {
     const r = await post("/api/simulate/advance", { runId, ...body }, label);
     setResult(r.ok === false ? { inviteId: "", error: r.error?.message } : null);
+    if (r.ok !== false) toast({ icon: "⏩", title: "Clock moved", body: r.status?.status === "COMPLETE" ? "Everything is final; summary sent." : `${r.status?.counts?.IN_PROGRESS ?? 0} still being chased` });
   }
 
   return (
     <Card title="Simulator" actions={<span className="text-xs text-muted">Same pipeline as real email</span>}>
+      <Toasts items={toasts} />
       <label className="block text-sm font-medium" htmlFor="sim-invite">Reply as</label>
       <select id="sim-invite" value={inviteId} onChange={(e) => { setInviteId(e.target.value); setResult(null); }} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm">
         {status.invitations.map((i) => (

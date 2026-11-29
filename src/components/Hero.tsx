@@ -1,9 +1,13 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import type { PortfolioStats } from "@/server/runs/status";
+import { RotatingPhrase } from "./RotatingPhrase";
 import { btn, inrCompact } from "./ui";
 
 const HEADLINE = "Creator deals, closed in a day and never above budget.";
+const LEAD = "Creator deals, closed";
+const PHRASES = ["in a day.", "within budget.", "without the chasing.", "in one upload."];
+const SPARKLES: [string, string, string, string][] = [["8%", "-6%", "0s", "1.1"], ["47%", "-10%", "1.2s", "0.8"], ["93%", "4%", "0.6s", "1.3"], ["70%", "-14%", "2s", "0.7"]];
 
 /** Editorial hero: headline left, promise + actions right, an oversized wordmark and a live mini-dashboard. */
 export function Hero({ stats }: { stats: PortfolioStats | null }) {
@@ -11,11 +15,15 @@ export function Hero({ stats }: { stats: PortfolioStats | null }) {
     <section className="glow-border relative overflow-hidden rounded-[32px]" style={{ "--glow-bg": "var(--surface)" } as CSSProperties}>
       <div className="grid gap-8 p-6 sm:p-10 lg:grid-cols-2">
         <h1 className="max-w-xl text-4xl font-normal leading-[1.08] tracking-tight sm:text-5xl lg:text-[56px]" aria-label={HEADLINE}>
-          {HEADLINE.split(" ").map((w, i) => (
+          {LEAD.split(" ").map((w, i) => (
             <span key={i} aria-hidden>
               <span className="word" style={{ "--i": i } as CSSProperties}>{w}</span>{" "}
             </span>
           ))}
+          <br />
+          <span className="word" style={{ "--i": 3 } as CSSProperties}>
+            <RotatingPhrase phrases={PHRASES} />
+          </span>
         </h1>
         <div className="flex flex-col justify-start gap-6 lg:items-end lg:pl-10">
           <p className="pop max-w-md text-lg leading-relaxed text-muted lg:text-right" style={{ "--d": "600ms" } as CSSProperties}>
@@ -33,7 +41,13 @@ export function Hero({ stats }: { stats: PortfolioStats | null }) {
         <div className="relative min-w-0">
           <div aria-hidden className="relative z-10 select-none whitespace-nowrap pb-[0.06em] text-[clamp(60px,21vw,250px)] font-semibold leading-[0.88] tracking-[-0.07em] lg:text-[clamp(60px,16.5vw,245px)]">
             {"glowleaf".split("").map((c, i) => (
-              <span key={i} className="letter" style={{ "--i": i } as CSSProperties}>{c}</span>
+              // Each letter hops and turns amber under the pointer (translate is separate from the entry animation's transform).
+              <span key={i} className="letter cursor-default transition-[translate,color] duration-300 ease-out hover:-translate-y-[0.14em] hover:text-accent" style={{ "--i": i } as CSSProperties}>{c}</span>
+            ))}
+            {SPARKLES.map(([left, top, d, scale], k) => (
+              <svg key={k} viewBox="0 0 24 24" className="sparkle pointer-events-none absolute h-[0.16em] w-[0.16em] text-accent" style={{ left, top, "--d": d, "--t": `${2.4 + k * 0.5}s`, scale } as CSSProperties}>
+                <path fill="currentColor" d="M12 0c.6 6.2 5.8 11.4 12 12-6.2.6-11.4 5.8-12 12-.6-6.2-5.8-11.4-12-12C6.2 11.4 11.4 6.2 12 0z" />
+              </svg>
             ))}
           </div>
         </div>

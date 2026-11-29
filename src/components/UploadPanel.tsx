@@ -82,10 +82,10 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
           style={{ "--glow-bg": drag ? "var(--accent-soft)" : "var(--surface-2)" } as React.CSSProperties}
           className={`glow-border group flex cursor-pointer flex-col items-center justify-center rounded-3xl px-6 py-14 text-center transition-transform duration-200 ${drag ? "scale-[1.01]" : ""}`}
         >
-          <svg aria-hidden viewBox="0 0 24 24" className="mb-4 h-12 w-12 rounded-full bg-brand p-3 text-background transition duration-300 group-hover:-translate-y-1 group-hover:bg-accent" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <svg aria-hidden viewBox="0 0 24 24" className={`mb-4 h-12 w-12 rounded-full bg-brand p-3 text-background transition duration-300 group-hover:-translate-y-1 group-hover:bg-accent ${drag ? "animate-bounce bg-accent" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <p className="text-lg font-medium">{file ? file.name : "Drop your roster here, or click to choose"}</p>
+          <p key={file?.name ?? "empty"} className={`text-lg font-medium ${file ? "pop" : ""}`} style={{ "--d": "0ms" } as React.CSSProperties}>{drag ? "Let go to drop it in ✨" : file ? file.name : "Drop your roster here, or click to choose"}</p>
           <p className="mt-1 text-sm text-muted">{file ? `${(file.size / 1024).toFixed(1)} KB` : "Excel workbook (.xlsx) with Creators and Invitations sheets"}</p>
           <input ref={input} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
         </div>
@@ -126,15 +126,15 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
       {simulation && (
         <Card hover={false} title={<span id="demo" className="scroll-mt-28">Try it in one click</span>} actions={<span className="text-xs text-muted">Uses example.com addresses and the simulator; nobody real is emailed</span>}>
           <div className="grid gap-3 sm:grid-cols-3">
-            <button type="button" disabled={Boolean(busy)} onClick={() => demo("brief")} className="lift group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
+            <button type="button" disabled={Boolean(busy)} onClick={() => demo("brief")} className="lift tilt group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
               <div className="flex items-center justify-between font-medium">The brief&apos;s example <span aria-hidden className="transition group-hover:translate-x-1">→</span></div>
               <div className="mt-1 text-sm text-muted">4 creators: a 12k ask, a decline, silence and an exclusivity question.</div>
             </button>
-            <button type="button" disabled={Boolean(busy)} onClick={() => demo("campaign")} className="lift group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
+            <button type="button" disabled={Boolean(busy)} onClick={() => demo("campaign")} className="lift tilt group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
               <div className="flex items-center justify-between font-medium">A 12-creator campaign <span aria-hidden className="transition group-hover:translate-x-1">→</span></div>
               <div className="mt-1 text-sm text-muted">Hinglish, counters, opt-outs, questions and a prompt-injection attempt.</div>
             </button>
-            <button type="button" disabled={Boolean(busy)} onClick={() => demo("broken")} className="lift group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
+            <button type="button" disabled={Boolean(busy)} onClick={() => demo("broken")} className="lift tilt group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
               <div className="flex items-center justify-between font-medium">A roster with problems <span aria-hidden className="transition group-hover:translate-x-1">→</span></div>
               <div className="mt-1 text-sm text-muted">Missing email, unknown creator, bad fees: see every error at once.</div>
             </button>

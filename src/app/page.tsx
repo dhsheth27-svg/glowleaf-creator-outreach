@@ -50,7 +50,7 @@ export default async function Home() {
         <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(([title, text], i) => (
             <Reveal as="li" key={title} delay={i * 110}>
-              <div className="lift group h-full rounded-3xl border border-border bg-surface p-6">
+              <div className="lift tilt group h-full rounded-3xl border border-border bg-surface p-6">
                 <div className="mb-6 text-5xl font-semibold leading-none tracking-[-0.06em] text-border transition-colors duration-300 group-hover:text-accent">0{i + 1}</div>
                 <div className="text-lg font-medium">{title}</div>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{text}</p>

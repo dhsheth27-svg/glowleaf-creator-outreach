@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { DrawLine } from "./motion";
 
 // Shared UI pieces. Status colours always come with a text label (SPEC §16); text stays in ink, the dot carries the colour.
 
@@ -45,7 +46,7 @@ export function Card({ title, children, actions, className = "", hover = true }:
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 export const btn = {
-  primary: `press inline-flex items-center justify-center gap-2 rounded-full bg-brand px-6 py-3 text-[13px] font-medium uppercase tracking-[0.1em] text-background transition duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 ${focus}`,
+  primary: `press shine inline-flex items-center justify-center gap-2 rounded-full bg-brand px-6 py-3 text-[13px] font-medium uppercase tracking-[0.1em] text-background transition duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 ${focus}`,
   secondary: `press inline-flex items-center justify-center gap-2 rounded-full border border-foreground/80 px-6 py-3 text-[13px] font-medium uppercase tracking-[0.1em] transition duration-200 hover:bg-brand hover:text-background disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
   small: `press inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium transition duration-150 hover:border-foreground hover:bg-brand hover:text-background disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface-2 disabled:hover:text-foreground ${focus}`,
 };
@@ -62,7 +63,7 @@ export function Spinner({ label = "Working…" }: { label?: string }) {
 /** Stat tile: label, value, optional hint. Rises on hover. */
 export function Stat({ label, value, hint, accent = false }: { label: string; value: ReactNode; hint?: string; accent?: boolean }) {
   return (
-    <div className={`lift rounded-2xl border p-4 ${accent ? "border-transparent bg-brand text-background" : "border-border bg-surface-2"}`}>
+    <div className={`lift tilt rounded-2xl border p-4 ${accent ? "border-transparent bg-brand text-background" : "border-border bg-surface-2"}`}>
       <div className={`text-xs ${accent ? "text-background/70" : "text-muted"}`}>{label}</div>
       <div className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight">{value}</div>
       {hint && <div className={`mt-0.5 text-xs ${accent ? "text-background/60" : "text-muted"}`}>{hint}</div>}
@@ -91,7 +92,8 @@ export function SectionHead({ eyebrow, title, children }: { eyebrow: string; tit
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <p className="text-[13px] font-medium uppercase tracking-[0.12em] text-muted">{eyebrow}</p>
-        <h2 className="mt-2 text-3xl font-normal leading-tight tracking-tight sm:text-4xl">{title}</h2>
+        <DrawLine className="mt-2" />
+        <h2 className="mt-3 text-3xl font-normal leading-tight tracking-tight sm:text-4xl">{title}</h2>
       </div>
       {children}
     </div>
