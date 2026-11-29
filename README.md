@@ -66,7 +66,7 @@ npm run dev                  # http://localhost:3000
 
 | Command | What it does |
 |---|---|
-| `npm test` | 529 tests: fixtures, 48 negotiation scenarios, 211-reply corpus, invariants, API + database integration |
+| `npm test` | 546 tests: fixtures, 48 negotiation scenarios, 211-reply corpus, invariants, API + database integration |
 | `npm run lint` / `npm run typecheck` | Static checks (also run by GitHub Actions on every push) |
 | `npm run fixtures` | Rebuild the 46 test workbooks |
 | `npm run e2e -- --base <url>` | Self-grader against a deployment (rubric table) |
