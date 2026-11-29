@@ -78,7 +78,9 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}
-          className={`group flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed px-6 py-14 text-center transition duration-200 ${drag ? "scale-[1.01] border-accent bg-accent-soft" : "border-border hover:border-foreground hover:bg-background/70"}`}
+          data-drag={drag ? "" : undefined}
+          style={{ "--glow-bg": drag ? "var(--accent-soft)" : "var(--surface-2)" } as React.CSSProperties}
+          className={`glow-border group flex cursor-pointer flex-col items-center justify-center rounded-3xl px-6 py-14 text-center transition-transform duration-200 ${drag ? "scale-[1.01]" : ""}`}
         >
           <svg aria-hidden viewBox="0 0 24 24" className="mb-4 h-12 w-12 rounded-full bg-brand p-3 text-background transition duration-300 group-hover:-translate-y-1 group-hover:bg-accent" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />

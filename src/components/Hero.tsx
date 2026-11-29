@@ -9,7 +9,7 @@ const HEADLINE = "Creator deals, closed in a day and never above budget.";
 /** Editorial hero: headline left, promise + actions right, an oversized wordmark with the serum bottle, and a live mini-dashboard. */
 export function Hero({ stats }: { stats: PortfolioStats | null }) {
   return (
-    <section className="relative overflow-hidden rounded-[32px] border border-border bg-surface">
+    <section className="glow-border relative overflow-hidden rounded-[32px]" style={{ "--glow-bg": "var(--surface)" } as CSSProperties}>
       <div className="grid gap-8 p-6 sm:p-10 lg:grid-cols-2">
         <h1 className="max-w-xl text-4xl font-normal leading-[1.08] tracking-tight sm:text-5xl lg:text-[56px]" aria-label={HEADLINE}>
           {HEADLINE.split(" ").map((w, i) => (
@@ -29,18 +29,19 @@ export function Hero({ stats }: { stats: PortfolioStats | null }) {
         </div>
       </div>
 
-      <div className="relative h-[230px] sm:h-[300px] lg:h-[380px]">
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-[22%] select-none overflow-hidden whitespace-nowrap pl-4 text-[clamp(96px,23vw,330px)] font-semibold leading-[0.8] tracking-[-0.07em] sm:pl-8">
-          {"glowleaf".split("").map((c, i) => (
-            <span key={i} className="letter" style={{ "--i": i } as CSSProperties}>{c}</span>
-          ))}
-        </div>
-        <div className="absolute bottom-0 right-[6%] h-[96%] transition-[rotate] duration-700 hover:-rotate-6 sm:right-[30%] lg:right-[33%]">
-          <Bottle className="bottle h-full w-auto drop-shadow-[0_30px_40px_rgba(140,80,6,0.35)]" />
+      {/* The full name always fits: sized to the width, with the still bottle tucked behind its last letters. */}
+      <div className="relative flex items-end justify-between gap-6 px-4 pb-6 pt-6 sm:px-8 sm:pb-8">
+        <div className="relative min-w-0">
+          <Bottle className="pointer-events-none absolute bottom-[6%] left-[60%] z-0 h-[155%] w-auto rotate-[10deg] drop-shadow-[0_30px_40px_rgba(140,80,6,0.35)]" />
+          <div aria-hidden className="relative z-10 select-none whitespace-nowrap pb-[0.06em] text-[clamp(60px,21vw,250px)] font-semibold leading-[0.88] tracking-[-0.07em] lg:text-[clamp(60px,16.5vw,245px)]">
+            {"glowleaf".split("").map((c, i) => (
+              <span key={i} className="letter" style={{ "--i": i } as CSSProperties}>{c}</span>
+            ))}
+          </div>
         </div>
 
         {stats && (
-          <div className="pop lift absolute bottom-6 right-6 hidden w-[260px] rounded-[28px] border border-border bg-surface-2 p-4 sm:block" style={{ "--d": "1100ms" } as CSSProperties}>
+          <div className="pop lift glow-border relative z-10 hidden w-[260px] shrink-0 rounded-[28px] p-4 lg:block" style={{ "--d": "1100ms", "--glow-bg": "var(--surface-2)" } as CSSProperties}>
             <div className="mb-3 flex items-center justify-between">
               <span className="text-sm font-semibold tracking-tight">glowleaf<span className="text-accent">.</span></span>
               <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-muted">

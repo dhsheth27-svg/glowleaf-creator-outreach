@@ -1,4 +1,4 @@
-/** A honey-amber serum bottle drawn in SVG (no images): glass, liquid, label, steel cap and a slow drip. */
+/** A honey-amber serum bottle drawn in SVG (no images): glass, liquid, label, steel cap and a drop of oil. Static. */
 export function Bottle({ className = "" }: { className?: string }) {
   return (
     <svg viewBox="0 0 220 420" className={className} role="img" aria-label="Glowleaf serum oil bottle">
@@ -42,7 +42,7 @@ export function Bottle({ className = "" }: { className?: string }) {
       <text x="110" y="282" textAnchor="middle" fontSize="7.5" fill="#111" opacity="0.6">vitamin c · everyday glow</text>
       <text x="110" y="312" textAnchor="middle" fontSize="7" fill="#111" opacity="0.5">30 ml / 1.0 fl oz</text>
       {/* drip */}
-      <path className="drip" d="M106 392c0 0-6 10-6 16a6 6 0 0 0 12 0c0-6-6-16-6-16z" fill="#d9941f" />
+      <path d="M106 392c0 0-6 10-6 16a6 6 0 0 0 12 0c0-6-6-16-6-16z" fill="#d9941f" />
     </svg>
   );
 }

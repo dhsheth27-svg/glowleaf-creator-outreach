@@ -3,6 +3,7 @@ import { Geist_Mono, Outfit } from "next/font/google";
 import Link from "next/link";
 import { buildInfo } from "@/server/build";
 import { env } from "@/server/env";
+import { Backdrop } from "@/components/Backdrop";
 import { btn } from "@/components/ui";
 import "./globals.css";
 
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${outfit.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
+        <Backdrop />
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2">Skip to content</a>
         <header className="sticky top-0 z-30 border-b border-border/70 bg-surface/85 backdrop-blur-md">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-6">

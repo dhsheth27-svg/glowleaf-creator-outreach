@@ -159,7 +159,7 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
       </div>
 
       <Confetti fire={celebrate} />
-      <p role="status" aria-live="polite" className="pop flex items-start gap-3 rounded-3xl border border-border bg-surface-2 px-5 py-4 text-lg leading-snug" style={{ "--d": "150ms" } as React.CSSProperties}>
+      <p role="status" aria-live="polite" className="pop glow-border flex items-start gap-3 rounded-3xl px-5 py-4 text-lg leading-snug" style={{ "--d": "150ms", "--glow-bg": "var(--surface-2)" } as React.CSSProperties}>
         <span aria-hidden className="mt-1.5 flex h-3 w-3 shrink-0 items-center justify-center">
           {status.status === "COMPLETE"
             ? <span className="h-3 w-3 rounded-full" style={{ background: "var(--st-confirmed)" }} />
