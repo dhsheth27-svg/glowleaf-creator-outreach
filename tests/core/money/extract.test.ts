@@ -81,3 +81,11 @@ describe("extractAmounts: ignores non-fees", () => {
     }
   });
 });
+
+describe("follower counts by platform", () => {
+  it("ignores '120k on IG' and similar", () => {
+    expect(amounts("Skincare Creator | 120k on IG")).toEqual([]);
+    expect(amounts("50k insta, 2M youtube")).toEqual([]);
+    expect(amounts("I'll do it for 12k\n\nRiya\n120k on IG")).toEqual([12000]);
+  });
+});

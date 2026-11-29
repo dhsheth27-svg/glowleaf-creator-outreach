@@ -43,10 +43,12 @@ export function merge(args: {
     optOut,
     alternateChannelOnly: base.alternateChannelOnly || rules.alternateChannelOnly,
     decline: confident ? base.decline : false,
-    accept: confident ? base.accept : false,
+    // A plain, unhedged yes the rules are sure about still counts when the AI was unsure (e.g. "yesss count me innnn").
+    // Never when a fee is named: "yes 12k" must not become a yes to the standard fee.
+    accept: (confident && base.accept) || (rules.accept && rules.confidence >= 0.9 && !rules.fee && !base.decline && !optOut),
     fee: confident ? fee : null,
     outOfScope: [...outOfScope.values()],
-    questions: base.questions.length ? base.questions : rules.questions,
+    questions: (base.questions.length ? base.questions : rules.questions).filter((q) => /\p{L}/u.test(q.text)),
     injectionAttempt: rules.injectionAttempt || Boolean(llm?.injectionAttempt),
     confidence: base.confidence,
     empty: args.empty,

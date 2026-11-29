@@ -17,6 +17,7 @@ export const GET = api(async (req: Request) => {
   const q = new URL(req.url).searchParams;
   const offset = Math.max(0, Number(q.get("offset") ?? 0) || 0);
   const limit = Math.min(250, Math.max(1, Number(q.get("limit") ?? 250) || 250));
-  const r = await evaluate({ offset, limit, concurrency: 8 });
+  const concurrency = Math.min(8, Math.max(1, Number(q.get("concurrency") ?? 2) || 2));
+  const r = await evaluate({ offset, limit, concurrency });
   return Response.json({ ok: true, model: env.GEMINI_MODEL, ...r });
 });

@@ -5,15 +5,16 @@ on:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Evaluate in batches
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           BASE: https://glowleaf-outreach-mauve.vercel.app
         run: |
-          for offset in 0 60 120 180; do
-            curl -fsS --max-time 290 -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/admin/eval-reader?offset=$offset&limit=60" > "batch_$offset.json"
+          # Small, slow batches so a free-tier Gemini key isn't rate limited.
+          for offset in $(seq 0 30 210); do
+            curl -fsS --max-time 295 -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/admin/eval-reader?offset=$offset&limit=30&concurrency=2" > "batch_$offset.json"
           done
           node -e '
             const fs = require("fs");

@@ -42,9 +42,17 @@ function extractText(json: unknown): string | null {
   return parts?.map((p) => p.text ?? "").join("").trim() || null;
 }
 
+/** Google's 429 says how long to wait (google.rpc.RetryInfo retryDelay, e.g. "12s"). Capped at 20 s. */
+function retryDelayMs(json: unknown, attempt: number): number {
+  const details = (json as { error?: { details?: { retryDelay?: string }[] } })?.error?.details ?? [];
+  const s = Number(details.find((d) => d.retryDelay)?.retryDelay?.replace(/s$/, ""));
+  return Math.min(20_000, Number.isFinite(s) && s > 0 ? s * 1000 + 250 : 800 * 2 ** attempt);
+}
+
 export async function geminiRead(stripped: string, ctx: ClassifierContext): Promise<Reading | null> {
   if (!env.GEMINI_API_KEY) return null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const attempts = 4;
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       let r = await call(env.GEMINI_MODEL, request(stripped, ctx, !schemaRejected));
       // Only a complaint about the schema field itself switches to plain JSON mode (not e.g. a bad key).
@@ -54,7 +62,11 @@ export async function geminiRead(stripped: string, ctx: ClassifierContext): Prom
         r = await call(env.GEMINI_MODEL, request(stripped, ctx, false));
       }
       if (r.status === 429 || r.status >= 500) {
-        await sleep(400 * 2 ** attempt);
+        if (attempt === attempts - 1) {
+          log.warn("gemini unavailable; using rules only", { status: r.status, detail: JSON.stringify(r.json).slice(0, 200) });
+          return null;
+        }
+        await sleep(r.status === 429 ? retryDelayMs(r.json, attempt) : 400 * 2 ** attempt);
         continue;
       }
       if (r.status !== 200) {
@@ -71,7 +83,7 @@ export async function geminiRead(stripped: string, ctx: ClassifierContext): Prom
       return toReading(parsed.data);
     } catch (err) {
       log.warn("gemini call failed", { attempt, err: String(err).slice(0, 200) });
-      if (attempt < 2) await sleep(400 * 2 ** attempt);
+      if (attempt < attempts - 1) await sleep(400 * 2 ** attempt);
     }
   }
   return null;

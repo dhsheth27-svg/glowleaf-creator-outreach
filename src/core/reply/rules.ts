@@ -60,7 +60,8 @@ export function pickFee(amounts: Amount[], text: string): Amount | null {
 
 export function rulesRead(stripped: string, terms: InvitationTerms): Reading {
   const text = stripped.trim();
-  const lower = text.toLowerCase();
+  // "yesss count me innnn" -> "yes count me in" for pattern matching (amounts are read from the original text).
+  const lower = text.toLowerCase().replace(/([a-z])\1{2,}/g, "$1");
   const invitationText = `${terms.campaign} ${terms.product ?? ""} ${terms.deliverables}`.toLowerCase();
   const amounts = extractAmounts(text);
   const picked = pickFee(amounts, text);
@@ -103,6 +104,7 @@ export function rulesRead(stripped: string, terms: InvitationTerms): Reading {
   for (const s of sentences(text)) {
     const sl = s.toLowerCase();
     if (!sl.includes("?") && !WH_START.test(sl)) continue;
+    if (!/\p{L}/u.test(sl)) continue; // "??" alone is not a question
     if (extractAmounts(s).some((a) => a.explicit || a.amount >= 1000)) continue; // "Can we do 14,000?" is a fee proposal
     questions.push({ topic: TOPIC.find((t) => t.re.test(sl))?.topic ?? "OTHER", text: s.slice(0, 300) });
   }

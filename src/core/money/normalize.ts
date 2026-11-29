@@ -91,6 +91,7 @@ const IGNORE: RegExp[] = [
   /(?:\+?91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b|\b\d{10,}\b/g, // phone numbers
   /\b\d+(?:\.\d+)?\s*(?:%|percent\b)/g, // percentages
   /\b\d+(?:\.\d+)?\s*(?:k|m|mn|million|lakh|lakhs|l)?\+?\s*(?:followers?|subs|subscribers?|views?|likes?|reach|impressions?|people|audience|fans|comments?|shares?|saves?|accounts?|plays?)\b/g,
+  /\b\d+(?:\.\d+)?\s*(?:k|m|mn|million|lakh|lakhs|l)?\+?\s*(?:on|across)?\s*(?:ig|insta(?:gram)?|youtube|yt|tiktok|twitter|x\.com|threads|snapchat)\b/g, // "120k on IG"
   /\b\d+\s*(?:x\s*)?-?\s*(?:reels?|stor(?:y|ies)|posts?|videos?|shorts?|carousels?|tweets?|deliverables?|brands?|days?|weeks?|months?|hours?|hrs?|mins?|minutes?|years?|yrs?|times|collabs?|campaigns?|products?|items?|pieces?|revisions?)\b/g,
   /\b(?!(?:rs|inr|usd|eur|gbp)\d)[a-z]{1,10}[-_]?\d+\b/g, // INV-001, C001
 ];

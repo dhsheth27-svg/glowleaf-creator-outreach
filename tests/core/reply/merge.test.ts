@@ -65,3 +65,17 @@ describe("merge (SPEC §10.6)", () => {
     expect(run("What's the product?", llm({})).questions.map((q) => q.topic)).toEqual(["PRODUCT"]);
   });
 });
+
+describe("merge: unsure AI", () => {
+  it("a sure, fee-less yes from the rules still counts", () => {
+    expect(run("yesss count me innnn", llm({ confidence: 0.4 })).accept).toBe(true);
+  });
+  it("but never turns 'yes 12k' into a yes to the standard fee", () => {
+    const m = run("yes 12k", llm({ accept: true, confidence: 0.4 }));
+    expect(m.accept).toBe(false);
+    expect(m.fee).toBeNull();
+  });
+  it("drops wordless 'questions'", () => {
+    expect(run("??", llm({ questions: [{ topic: "OTHER", text: "??" }] })).questions).toEqual([]);
+  });
+});

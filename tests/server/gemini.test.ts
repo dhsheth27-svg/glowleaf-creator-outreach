@@ -43,11 +43,20 @@ describe("gemini reader", () => {
     expect(JSON.parse(String((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body)).generationConfig.responseJsonSchema).toBeUndefined();
   });
 
-  it("retries on 429, then gives up quietly", async () => {
-    const fetchMock = vi.fn(async () => reply(429, { error: { message: "quota" } }));
+  it("waits as told on 429, then succeeds", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(reply(429, { error: { message: "quota", details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "0.01s" }] } }))
+      .mockResolvedValueOnce(reply(200, candidate(JSON.stringify(good))));
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await geminiRead("12k", ctx))?.fee?.amount).toBe(12000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up quietly after repeated 429s", async () => {
+    const fetchMock = vi.fn(async () => reply(429, { error: { message: "quota", details: [{ retryDelay: "0.01s" }] } }));
     vi.stubGlobal("fetch", fetchMock);
     expect(await geminiRead("12k", ctx)).toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("returns null for junk or invalid output", async () => {
