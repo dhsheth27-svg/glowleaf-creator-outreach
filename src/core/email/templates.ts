@@ -21,7 +21,9 @@ export type CreatorEmailSpec =
   | { kind: "UNCLEAR_CLOSE" }
   | { kind: "ESCALATION_HOLD"; items: OutOfScopeType[] }
   | { kind: "INFO_ANSWER"; fee: number; topics: QuestionTopic[] }
-  | { kind: "CHANNEL_NOTE"; fee: number };
+  | { kind: "CHANNEL_NOTE"; fee: number }
+  /** The manager's decision on an escalated request. States no fee and makes no new commitment. */
+  | { kind: "ESCALATION_DECISION"; approved: boolean; items: OutOfScopeType[] };
 
 export type CreatorEmailKind = CreatorEmailSpec["kind"];
 export type EmailKind = CreatorEmailKind | "ESCALATION_MANAGER" | "SUMMARY" | "VALIDATION_ERROR";
@@ -101,6 +103,7 @@ function statedFee(spec: CreatorEmailSpec): number | null {
     case "DECLINE_THANKS":
     case "UNCLEAR_CLOSE":
     case "ESCALATION_HOLD":
+    case "ESCALATION_DECISION":
       return null;
     case "CLARIFY":
       return Math.max(spec.fee, spec.amount ?? 0);
@@ -164,6 +167,13 @@ export function renderCreatorEmail(c: InvitationContext, spec: CreatorEmailSpec)
     case "CHANNEL_NOTE":
       body = `${hi}\n\nThanks! We're only able to coordinate collaborations over email, so let's continue here.\n\nOur offer: ${c.deliverables}, posting by ${by}, for ${formatINR(spec.fee)}. Reply Yes to confirm, or tell us the fee you have in mind.`;
       break;
+    case "ESCALATION_DECISION": {
+      const what = humanList(spec.items.map((i) => ITEM_LABEL[i]));
+      body = spec.approved
+        ? `${hi}\n\nGood news: the Glowleaf brand team is happy with your request about ${what}. Someone from the team will be in touch shortly to finalise the details for ${campaignPhrase(c)}.`
+        : `${hi}\n\nThanks for your patience. The Glowleaf brand team isn't able to agree to ${what} for this campaign. We'd still love to work with you, and someone from the team will be in touch about the original terms.`;
+      break;
+    }
   }
   const text = `${body}\n\n${SIGN_OFF}`;
   return { subject: creatorSubject(c.inviteId, c.creatorName, c.campaign), text, html: textToHtml(text), feeInBody: statedFee(spec) };
@@ -186,6 +196,8 @@ export type EscalationFacts = {
   creatorWords: string;
   negotiation: string;
   creatorWasNotified: boolean;
+  /** Link to the live run page, where the manager can decide in one click. */
+  dashboardUrl?: string | null;
 };
 
 export function renderEscalation(f: EscalationFacts): RenderedEmail {
@@ -217,6 +229,7 @@ export function renderEscalation(f: EscalationFacts): RenderedEmail {
     f.creatorWasNotified
       ? `The creator has been told the request is with the brand team. Nothing has been agreed or refused. Reply to the creator directly at ${f.creatorEmail}, quoting [${f.inviteId}].`
       : `The creator asked not to receive email, so we have not replied. Nothing has been agreed or refused. Please reach out through the channel they asked for, quoting [${f.inviteId}].`,
+    ...(f.dashboardUrl ? ["", `Approve or decline in one click, and see the whole campaign live: ${f.dashboardUrl}`] : []),
     "",
     "Glowleaf Outreach",
   ].join("\n");

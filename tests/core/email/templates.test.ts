@@ -26,6 +26,8 @@ const ALL: CreatorEmailSpec[] = [
   { kind: "ESCALATION_HOLD", items: ["EXCLUSIVITY", "AD_USAGE"] },
   { kind: "INFO_ANSWER", fee: 10000, topics: ["PRODUCT", "CAMPAIGN", "DELIVERABLES", "DEADLINE", "FEE", "LOGISTICS", "OTHER"] },
   { kind: "CHANNEL_NOTE", fee: 10000 },
+  { kind: "ESCALATION_DECISION", approved: true, items: ["AD_USAGE"] },
+  { kind: "ESCALATION_DECISION", approved: false, items: ["EXCLUSIVITY", "PAYMENT_TERMS"] },
 ];
 
 describe("subjects (SPEC §11.3)", () => {

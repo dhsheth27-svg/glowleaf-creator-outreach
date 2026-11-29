@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RunStatus } from "@/server/runs/status";
 import { FeeRanges, SegmentedBar, TableView } from "./charts";
 import { Confetti, CountUp } from "./motion";
+import { BudgetGuardrail, CampaignTimeline, InsightsPanel } from "./RunExtras";
 import { btn, Card, fmtDuration, fmtTime, inr, Spinner, Stat, StatusBadge, STATUS_ORDER, STATUS_STYLE, type Status } from "./ui";
 
 type Inv = RunStatus["invitations"][number];
@@ -204,6 +205,13 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
         </Card>
       </div>
 
+      <div className="grid gap-5 lg:grid-cols-5">
+        <div className="lg:col-span-2"><BudgetGuardrail status={status} /></div>
+        <div className="lg:col-span-3"><InsightsPanel status={status} /></div>
+      </div>
+
+      <CampaignTimeline status={status} events={events} onPick={setOpen} />
+
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card
@@ -253,7 +261,7 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
         <div className="space-y-6">
           {simulation && <Simulator runId={runId} status={status} onChange={load} />}
           <SummaryPanel runId={runId} status={status} />
-          <EscalationsPanel status={status} inbound={msgs.inbound} onOpen={setOpen} />
+          <EscalationsPanel runId={runId} status={status} inbound={msgs.inbound} onOpen={setOpen} onChange={load} />
           <Metrics status={status} />
           <UnmatchedPanel emails={unmatched} />
         </div>
@@ -373,26 +381,57 @@ function SummaryPanel({ runId, status }: { runId: string; status: RunStatus }) {
   );
 }
 
-function EscalationsPanel({ status, inbound, onOpen }: { status: RunStatus; inbound: In[]; onOpen: (id: string) => void }) {
+function EscalationsPanel({ runId, status, inbound, onOpen, onChange }: { runId: string; status: RunStatus; inbound: In[]; onOpen: (id: string) => void; onChange: () => Promise<void> }) {
   const esc = status.invitations.filter((i) => i.status === "ESCALATED");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   if (!esc.length) return null;
+  const decide = async (inviteId: string, decision: "approve" | "decline") => {
+    setBusy(inviteId + decision);
+    setErr(null);
+    try {
+      const r = await fetch(`/api/runs/${runId}/escalations`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ inviteId, decision }) });
+      const j = await r.json();
+      if (!j.ok) setErr(j.error?.message ?? "Couldn't save the decision.");
+      await onChange();
+    } finally {
+      setBusy(null);
+    }
+  };
+  const open = esc.filter((i) => !i.escalationDecision).length;
   return (
-    <Card title={`Needs your decision (${esc.length})`}>
-      <ul className="space-y-3">
-        {esc.map((i) => {
-          const words = [...inbound].reverse().find((m) => m.inviteId === i.inviteId)?.stripped;
-          return (
-            <li key={i.id} className="rounded-xl border border-violet-200 bg-violet-50/60 p-3 dark:border-violet-900 dark:bg-violet-950/30">
-              <button type="button" className="text-left" onClick={() => onOpen(i.inviteId)}>
-                <div className="text-sm font-medium"><span className="font-mono">ESCALATION [{i.inviteId}]</span> · {i.creatorName}</div>
-                <div className="text-xs text-muted">{i.escalationItems.map((x) => x.toLowerCase().replace(/_/g, " ")).join(", ")}</div>
-                {words && <blockquote className="mt-2 border-l-2 border-violet-300 pl-2 text-sm italic">“{words.slice(0, 220)}{words.length > 220 ? "…" : ""}”</blockquote>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </Card>
+    <div id="escalations" className="scroll-mt-28">
+      <Card title={`Needs your decision (${open} of ${esc.length})`}>
+        <p className="-mt-2 mb-3 text-xs text-muted">The brief: neither agree nor refuse — it&apos;s your call. Your decision sends the creator a short reply. The summary never changes.</p>
+        <ul className="space-y-3">
+          {esc.map((i) => {
+            const words = [...inbound].reverse().find((m) => m.inviteId === i.inviteId)?.stripped;
+            const channel = i.reasonCodeRaw === "ESCALATED_CHANNEL";
+            return (
+              <li key={i.id} className="rounded-2xl border p-3 transition hover:shadow-[var(--shadow)]" style={{ borderColor: "color-mix(in oklab, var(--st-escalated) 40%, var(--border))", background: "color-mix(in oklab, var(--st-escalated) 6%, var(--surface-2))" }}>
+                <button type="button" className="w-full text-left" onClick={() => onOpen(i.inviteId)}>
+                  <div className="text-sm font-medium"><span className="font-mono">ESCALATION [{i.inviteId}]</span> · {i.creatorName}</div>
+                  <div className="text-xs text-muted">{i.escalationItems.map((x) => x.toLowerCase().replace(/_/g, " ")).join(", ")}</div>
+                  {words && <blockquote className="mt-2 border-l-2 pl-2 text-sm italic" style={{ borderColor: "var(--st-escalated)" }}>“{words.slice(0, 220)}{words.length > 220 ? "…" : ""}”</blockquote>}
+                </button>
+                {i.escalationDecision ? (
+                  <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1 text-xs font-medium">
+                    <span aria-hidden style={{ color: i.escalationDecision === "APPROVED" ? "var(--st-confirmed)" : "var(--st-declined)" }}>{i.escalationDecision === "APPROVED" ? "✓" : "✕"}</span>
+                    You {i.escalationDecision === "APPROVED" ? "approved" : "declined"} this {i.escalationDecidedAt ? `· ${fmtTime(i.escalationDecidedAt)}` : ""}{channel ? " · creator not emailed (asked for no email)" : " · creator told"}
+                  </p>
+                ) : (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" className={btn.small} disabled={Boolean(busy)} onClick={() => decide(i.inviteId, "approve")}>{busy === i.inviteId + "approve" ? "Saving…" : "Approve request"}</button>
+                    <button type="button" className={btn.small} disabled={Boolean(busy)} onClick={() => decide(i.inviteId, "decline")}>{busy === i.inviteId + "decline" ? "Saving…" : "Decline request"}</button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {err && <p role="alert" className="mt-3 text-sm text-warn">{err}</p>}
+      </Card>
+    </div>
   );
 }
 
@@ -433,8 +472,8 @@ function ActivityFeed({ events, onOpen }: { events: Ev[]; onOpen: (id: string) =
       {!events.length ? <p className="text-sm text-muted">Nothing yet.</p> : (
         <ol className="relative space-y-3 border-l border-border pl-4">
           {shown.map((e) => (
-            <li key={e.id} className="slide-in text-sm">
-              <span aria-hidden className="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-brand" />
+            <li key={e.id} className="slide-in relative text-sm">
+              <span aria-hidden className="absolute -left-[22px] top-1 h-2.5 w-2.5 rounded-full border-2 border-surface bg-brand" />
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
                 <time>{fmtTime(e.at)}</time>
                 {e.inviteId && <button type="button" className="font-mono underline" onClick={() => onOpen(e.inviteId!)}>{e.inviteId}</button>}

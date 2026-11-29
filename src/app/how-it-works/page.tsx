@@ -23,6 +23,27 @@ const DECISIONS: [string, string, string, string][] = [
   ["D14", "Reminders", "One per invitation in total", "—"],
 ];
 
+// Every requirement in the brief, what the app does about it, and where that is proven.
+const COVERAGE: [string, string, string][] = [
+  ["Upload the creator list and hear back once", "One upload starts everything; one \"Creator outreach summary\" per manager when all invitations are final", "Self-grader C; integration tests"],
+  ["Every creator confirmed or clearly accounted for", "Every invitation ends CONFIRMED, DECLINED, NO_RESPONSE or ESCALATED; a hard cut-off at 100 min guarantees it", "400 random conversations always end final"],
+  ["She should not have to wonder who is still being chased", "Live run board, plain-English status line, campaign timeline, \"still being chased\" counts", "Run page"],
+  ["Each creator is offered the standard fee", "The first email states exactly the standard fee", "Scenario tests 1–3"],
+  ["Up to the approved maximum can be agreed", "A firm ask ≤ max is confirmed at that number; a tentative one gets \"shall we lock it in?\"", "Brief example: INV-001 | CONFIRMED | 12000"],
+  ["Above the maximum: come back once with the maximum", "Exactly one counter at the maximum, never a midpoint", "Scenario tests 5–10, 44"],
+  ["Must not go beyond it, whatever they say", "Plain code decides fees; the AI never sees the maximum; an outbox check and a database rule block anything above it", "Budget guardrail: deals above max = 0"],
+  ["If they still want more, a polite no", "Second over-max ask → polite decline email", "Scenario tests 6, 8"],
+  ["A deal exists only on a clear yes to a specific fee", "Ranges, questions, GST, per-item and foreign-currency figures get one clarifying question first", "211-reply corpus, 99.5% with Gemini, 100% safe"],
+  ["Exclusivity / ad rights: neither agree nor refuse; the manager decides", "Escalated with a neutral hold note; ESCALATION [INV-xxx] email links to one-click approve/decline", "Forbidden-words test on the hold note"],
+  ["Unclear: ask once, then treat as a no", "One specific clarifying question; still unclear → declined with a short close", "Scenario tests 13–14"],
+  ["No reply: one reminder, then no response, not contacted again", "One reminder at 20 min; silence 25 min later → NO_RESPONSE; nothing more is ever sent", "Scenario tests 36–37"],
+  ["Asks not to be emailed: not emailed again", "Opt-out suppresses the address for the whole run, closes their other invitations, cancels queued mail", "Scenario tests 21–23"],
+  ["Subjects start with the invite ID; ESCALATION [INV-004]; Creator outreach summary", "Exact subjects, checked again just before every send", "Template tests; outbox guard"],
+  ["Summary lines like INV-001 | CONFIRMED | 12000", "Exact text/plain body, file order, one line per invitation", "Summary tests; self-grader C"],
+  ["Within two hours of the upload", "Every invitation final by 100 min; summary by 110 min at the latest", "Timer tests 39"],
+  ["Bad file: say what's wrong, send nothing", "All problems listed at once with row and fix; zero creator emails", "31 broken files; self-grader D"],
+];
+
 function Diagram() {
   const box = "fill-[var(--surface)] stroke-[var(--border)]";
   const txt = "fill-[var(--foreground)] text-[13px]";
@@ -106,6 +127,23 @@ export default function HowItWorks() {
             <p className="mt-1 text-xs"><b>Invitations</b>: invite_id, creator_id, campaign, deliverables, post_deadline, manager_email (optional: product)</p>
             <a href="/api/template" className="mt-2 inline-block text-xs text-brand underline">Download the template</a>
           </div>
+        </div>
+      </Card>
+
+      <Card title="Brief coverage: every requirement, and the proof">
+        <div className="-mx-6 overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="text-[11px] uppercase tracking-[0.12em] text-muted"><tr><th className="px-6 py-2">The brief says</th><th className="px-3 py-2">What Glowleaf does</th><th className="px-6 py-2">Proof</th></tr></thead>
+            <tbody>
+              {COVERAGE.map(([brief, does, proof]) => (
+                <tr key={brief} className="group border-t border-border align-top transition-colors hover:bg-background/70">
+                  <td className="px-6 py-3 font-medium"><span aria-hidden className="mr-2 inline-block transition group-hover:scale-125" style={{ color: "var(--st-confirmed)" }}>✓</span>{brief}</td>
+                  <td className="px-3 py-3 text-muted">{does}</td>
+                  <td className="px-6 py-3 text-xs">{proof}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </Card>
 

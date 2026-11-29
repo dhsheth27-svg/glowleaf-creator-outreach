@@ -18,7 +18,7 @@ export const viewport: Viewport = {
   themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ececea" }, { media: "(prefers-color-scheme: dark)", color: "#0e0e0d" }],
 };
 
-const NAV = [["/", "Upload"], ["/runs", "Runs"], ["/#overview", "Dashboard"], ["/how-it-works", "How it works"]];
+const NAV = [["/", "Upload"], ["/runs", "Runs"], ["/creators", "Creators"], ["/#overview", "Dashboard"], ["/how-it-works", "How it works"]];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const b = buildInfo();

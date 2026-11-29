@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { REASON_TEXT, type ReasonCode } from "@/core/engine/reasons";
 import { offerOnTable } from "@/core/engine/states";
 import { buildSummaries, summaryLine, type FinalStatus } from "@/core/summary/build";
+import { budgetEnvelope, buildInsights } from "@/core/insights";
 import { realNow } from "../clock";
 import { getDb } from "../db/client";
 import { events, inboundEmails, invitations, messages, runCreators, runs, summaries, uploadAttempts } from "../db/schema";
@@ -38,6 +39,11 @@ export async function runStatus(runId: string) {
   for (const { inv } of rows) counts[(inv.finalStatus ?? "IN_PROGRESS") as keyof typeof counts]++;
   const sent = sums.filter((x) => x.s.sentAt);
 
+  const [guard] = await db.select({
+    feeEmails: sql<number>`count(*) filter (where ${messages.feeInBody} is not null)::int`,
+    blockedOverMax: sql<number>`count(*) filter (where ${messages.status} = 'BLOCKED' and ${messages.lastError} like '%above the approved maximum%')::int`,
+    blockedOther: sql<number>`count(*) filter (where ${messages.status} in ('BLOCKED','SUPPRESSED'))::int`,
+  }).from(messages).where(eq(messages.runId, runId));
   const agreed = rows.filter((r) => r.inv.finalStatus === "CONFIRMED");
   const totalAgreed = agreed.reduce((s, r) => s + (r.inv.finalFee ?? 0), 0);
   const totalMax = agreed.reduce((s, r) => s + r.inv.maxFeeSnapshot, 0);
@@ -58,6 +64,18 @@ export async function runStatus(runId: string) {
     summarySent: sent.length > 0 && sent.length === sums.length,
     summarySentAt: sent.length ? sent.map((x) => x.s.sentAt!.toISOString()).sort().at(-1)! : null,
     warnings: run.warnings,
+    insights: buildInsights(rows.map(({ inv, c }) => ({
+      inviteId: inv.inviteId, niche: c.niche, status: (inv.finalStatus ?? "IN_PROGRESS") as FinalStatus | "IN_PROGRESS", reasonCode: inv.reasonCode,
+      standardFee: inv.standardFeeSnapshot, maxFee: inv.maxFeeSnapshot, finalFee: inv.finalFee, counterUsed: inv.counterUsed, engaged: inv.engaged,
+      escalationItems: inv.escalationItems ?? [],
+    }))),
+    budget: budgetEnvelope(rows.map(({ inv }) => ({ status: (inv.finalStatus ?? "IN_PROGRESS") as FinalStatus | "IN_PROGRESS", standardFee: inv.standardFeeSnapshot, maxFee: inv.maxFeeSnapshot, finalFee: inv.finalFee }))),
+    guardrail: {
+      feeEmailsChecked: Number(guard.feeEmails),
+      blockedOverMax: Number(guard.blockedOverMax),
+      heldBack: Number(guard.blockedOther),
+      confirmedAboveMax: rows.filter((r) => r.inv.finalStatus === "CONFIRMED" && (r.inv.finalFee ?? 0) > r.inv.maxFeeSnapshot).length,
+    },
     metrics: {
       confirmed: agreed.length,
       confirmedAtStandard: agreed.filter((r) => r.inv.finalFee === r.inv.standardFeeSnapshot).length,
@@ -89,6 +107,10 @@ export async function runStatus(runId: string) {
       nextAction: inv.finalStatus ? null : inv.reminderSent ? "Close if still silent" : "Reminder",
       nextActionAt: inv.nextCheckAt?.toISOString() ?? null,
       escalationItems: inv.escalationItems ?? [],
+      escalationDecision: inv.escalationDecision ?? null,
+      escalationNote: inv.escalationNote ?? null,
+      escalationDecidedAt: inv.escalationDecidedAt?.toISOString() ?? null,
+      reasonCodeRaw: inv.reasonCode,
       flags: { counterUsed: inv.counterUsed, clarificationUsed: inv.clarificationUsed, reminderSent: inv.reminderSent, engaged: inv.engaged },
       outboundCount: inv.outboundCount,
       summaryLine: inv.finalStatus ? summaryLine({ inviteId: inv.inviteId, finalStatus: inv.finalStatus as FinalStatus, finalFee: inv.finalFee }) : null,
@@ -224,3 +246,46 @@ export async function portfolioStats() {
 }
 
 export type PortfolioStats = Awaited<ReturnType<typeof portfolioStats>>;
+
+
+/** Every creator across every run, grouped by email: the manager's creator history (4 campaigns a month). */
+export async function creatorsDirectory() {
+  const db = await getDb();
+  const rows = await db.select({
+    email: runCreators.emailNorm,
+    name: sql<string>`(array_agg(${runCreators.name} order by ${runs.startedAt} desc))[1]`,
+    niche: sql<string>`(array_agg(${runCreators.niche} order by ${runs.startedAt} desc))[1]`,
+    invitations: sql<number>`count(${invitations.id})::int`,
+    confirmed: sql<number>`count(*) filter (where ${invitations.finalStatus} = 'CONFIRMED')::int`,
+    declined: sql<number>`count(*) filter (where ${invitations.finalStatus} = 'DECLINED')::int`,
+    noResponse: sql<number>`count(*) filter (where ${invitations.finalStatus} = 'NO_RESPONSE')::int`,
+    escalated: sql<number>`count(*) filter (where ${invitations.finalStatus} = 'ESCALATED')::int`,
+    inProgress: sql<number>`count(*) filter (where ${invitations.finalStatus} is null)::int`,
+    countered: sql<number>`count(*) filter (where ${invitations.counterUsed})::int`,
+    optedOut: sql<number>`count(*) filter (where ${invitations.reasonCode} in ('DECLINED_OPT_OUT','DECLINED_OPT_OUT_OTHER_INVITATION','DECLINED_PREVIOUSLY_OPTED_OUT'))::int`,
+    agreedTotal: sql<number>`coalesce(sum(${invitations.finalFee}) filter (where ${invitations.finalStatus} = 'CONFIRMED'), 0)::int`,
+    standardOfConfirmed: sql<number>`coalesce(sum(${invitations.standardFeeSnapshot}) filter (where ${invitations.finalStatus} = 'CONFIRMED'), 0)::int`,
+    lastStandard: sql<number>`(array_agg(${invitations.standardFeeSnapshot} order by ${runs.startedAt} desc))[1]`,
+    lastMax: sql<number>`(array_agg(${invitations.maxFeeSnapshot} order by ${runs.startedAt} desc))[1]`,
+    lastSeen: sql<string>`max(${runs.startedAt})`,
+  })
+    .from(runCreators)
+    .innerJoin(runs, eq(runs.id, runCreators.runId))
+    .innerJoin(invitations, eq(invitations.creatorRef, runCreators.id))
+    .groupBy(runCreators.emailNorm)
+    .orderBy(sql`max(${runs.startedAt}) desc`)
+    .limit(500);
+  return rows.map((r) => {
+    const finished = Number(r.invitations) - Number(r.inProgress);
+    return {
+      email: r.email, name: r.name, niche: r.niche, invitations: Number(r.invitations), confirmed: Number(r.confirmed), declined: Number(r.declined),
+      noResponse: Number(r.noResponse), escalated: Number(r.escalated), inProgress: Number(r.inProgress), countered: Number(r.countered),
+      optedOut: Number(r.optedOut) > 0, agreedTotal: Number(r.agreedTotal),
+      premiumPct: Number(r.standardOfConfirmed) ? Math.round(((Number(r.agreedTotal) - Number(r.standardOfConfirmed)) / Number(r.standardOfConfirmed)) * 100) : null,
+      confirmRate: finished ? Math.round((Number(r.confirmed) / finished) * 100) : null,
+      standardFee: Number(r.lastStandard), maxFee: Number(r.lastMax), lastSeen: new Date(r.lastSeen).toISOString(),
+    };
+  });
+}
+
+export type CreatorRow = Awaited<ReturnType<typeof creatorsDirectory>>[number];

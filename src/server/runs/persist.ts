@@ -3,6 +3,7 @@ import { renderCreatorEmail, renderEscalation } from "@/core/email/templates";
 import { isFinal, type Decision } from "@/core/engine/states";
 import { evaluateTimers } from "@/core/engine/timers";
 import { engineConfig, settings } from "../config";
+import { env } from "../env";
 import type { Q } from "../db/client";
 import { events, invitations, runCreators, runs, suppressions, type Invitation, type Run, type RunCreator } from "../db/schema";
 import { cancelQueued, queue, replyAddress } from "../email/outbox";
@@ -78,6 +79,7 @@ export async function applyDecision(
         inviteId: inv.inviteId, creatorName: creator.name, creatorEmail: creator.email, campaign: inv.campaign, product: inv.product,
         deliverables: inv.deliverables, postDeadline: inv.postDeadline, standardFee: inv.standardFeeSnapshot, maxFee: inv.maxFeeSnapshot,
         items: a.items, quotes: a.quotes, creatorWords: extras.creatorWords ?? "", negotiation: a.negotiation, creatorWasNotified: a.creatorNotified,
+        dashboardUrl: env.APP_BASE_URL ? `${env.APP_BASE_URL.replace(/\/$/, "")}/runs/${run.id}#escalations` : null,
       });
       await queue(q, {
         runId: run.id, invitationId: inv.id, kind: "ESCALATION_MANAGER", to: inv.managerEmail, from: settings.emailFrom, replyTo: null,

@@ -73,6 +73,10 @@ export const invitations = pgTable("invitations", {
   nextCheckAt: ts("next_check_at"),
   escalatedAt: ts("escalated_at"),
   escalationItems: jsonb("escalation_items").$type<string[]>(),
+  /** The manager's call on an escalation (dashboard feature). Never changes the summary. */
+  escalationDecision: text("escalation_decision").$type<"APPROVED" | "DECLINED">(),
+  escalationNote: text("escalation_note"),
+  escalationDecidedAt: ts("escalation_decided_at"),
   finalizedAt: ts("finalized_at"),
   /** Version at which the invitation became final; only final notices queued by that same decision may still go out. */
   finalVersion: integer("final_version"),

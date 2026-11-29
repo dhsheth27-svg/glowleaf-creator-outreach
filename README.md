@@ -24,6 +24,16 @@ A broken workbook is rejected with **every** problem listed (sheet, row, value, 
 | Validation email | `Upload rejected: {n} problem(s) found in {filename}` |
 | API | `POST /api/upload` → `201 {runId, …}` or `422 {ok:false, status:"VALIDATION_FAILED", errors[]}`; `GET /api/runs/{id}/summary` → the exact summary text |
 
+## Features aimed at the brief
+| The brief's problem | Feature |
+|---|---|
+| One deal in four closed above the approved rate | **Budget guardrail** per run: best/worst case, committed, still-open exposure, savings vs maximum, and proof (deals above max: 0; fee emails checked; over-max emails blocked) |
+| "Who is still being chased?" | **Live run board** with a plain-English status line and a **campaign timeline** (one lane per creator over the two hours) |
+| Exclusivity / ad rights are the manager's call | **Escalations**: `ESCALATION [INV-xxx]` email with a link to **approve or decline in one click**; the creator gets a polite reply |
+| Four campaigns a month | **Creators page**: each creator's history across campaigns (confirm rate, premium over standard, pushed above max, opted out) |
+| Close in a day without the manager as bottleneck | **Insights** per run: what to change next campaign (maximums below market, recurring requests to put in the brief, bad addresses, opt-outs) |
+| Is the solution complete? | **Brief coverage** table on How it works: every requirement → what the app does → proof |
+
 ## The rules (plain code, not the AI)
 - First offer = the **standard fee**. A firm ask **up to the approved maximum** is agreed at that number; a tentative one gets "shall we lock it in?".
 - An ask **above the maximum** gets **one** counter at exactly the maximum; asking above it again gets a polite no.
@@ -66,7 +76,7 @@ npm run dev                  # http://localhost:3000
 
 | Command | What it does |
 |---|---|
-| `npm test` | 546 tests: fixtures, 48 negotiation scenarios, 211-reply corpus, invariants, API + database integration |
+| `npm test` | 559 tests: fixtures, 48 negotiation scenarios, 211-reply corpus, invariants, API + database integration |
 | `npm run lint` / `npm run typecheck` | Static checks (also run by GitHub Actions on every push) |
 | `npm run fixtures` | Rebuild the 46 test workbooks |
 | `npm run e2e -- --base <url>` | Self-grader against a deployment (rubric table) |

@@ -62,7 +62,9 @@ async function guard(q: Q, m: Message): Promise<{ status: "BLOCKED" | "SUPPRESSE
   }
   if (inv?.finalStatus) {
     const sameDecision = FINAL_NOTICES.has(m.kind) && m.invitationVersion != null && m.invitationVersion === inv.finalVersion;
-    if (!sameDecision) return { status: "BLOCKED", reason: "Invitation already closed" };
+    // The manager's reply on an escalation is the one email allowed after closing, and only once she has decided.
+    const managerDecision = m.kind === "ESCALATION_DECISION" && inv.finalStatus === "ESCALATED" && inv.escalationDecidedAt != null;
+    if (!sameDecision && !managerDecision) return { status: "BLOCKED", reason: "Invitation already closed" };
   }
   return null;
 }
