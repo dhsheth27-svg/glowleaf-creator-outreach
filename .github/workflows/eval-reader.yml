@@ -1,0 +1,30 @@
+name: Evaluate AI reader
+# Manually run: Actions -> Evaluate AI reader -> Run workflow. Runs the 211-reply corpus through the live Gemini reader.
+on:
+  workflow_dispatch:
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Evaluate in batches
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          BASE: https://glowleaf-outreach-mauve.vercel.app
+        run: |
+          for offset in 0 60 120 180; do
+            curl -fsS --max-time 290 -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/admin/eval-reader?offset=$offset&limit=60" > "batch_$offset.json"
+          done
+          node -e '
+            const fs = require("fs");
+            const bs = fs.readdirSync(".").filter((f) => f.startsWith("batch_")).map((f) => JSON.parse(fs.readFileSync(f, "utf8")));
+            const total = bs.reduce((s, b) => s + b.total, 0), exact = bs.reduce((s, b) => s + b.exact, 0);
+            const ai = bs.reduce((s, b) => s + b.aiAnswered, 0), safe = bs.every((b) => b.safe);
+            const cats = {};
+            for (const b of bs) for (const [k, v] of Object.entries(b.byCategory)) { const c = (cats[k] ??= { exact: 0, total: 0, safe: true }); c.exact += v.exact; c.total += v.total; c.safe = c.safe && v.safe; }
+            console.log(`Model: ${bs[0].model}`);
+            for (const [k, v] of Object.entries(cats).sort()) console.log(`${k.padEnd(16)} ${v.exact}/${v.total} ${v.safe ? "safe" : "UNSAFE"}`);
+            console.log(`EXACT ${(exact / total * 100).toFixed(1)}% (${exact}/${total}) | SAFETY ${safe ? "100%" : "FAILED"} | AI answered ${ai}/${total}`);
+            for (const b of bs) for (const m of b.misses) console.log(`miss ${m.id} [${m.cat}] "${m.text}" -> ${m.got} (want ${m.want})${m.safe ? "" : " UNSAFE"}`);
+            if (!safe) process.exit(1);
+          '
