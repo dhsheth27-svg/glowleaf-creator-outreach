@@ -5,7 +5,7 @@ import { log } from "../log";
 import type { ClassifierContext } from "./classifier";
 import { LlmOutput, RESPONSE_SCHEMA, SYSTEM_PROMPT, toReading, userPrompt } from "./prompt";
 
-// Gemini generateContent (REST): POST /v1beta/models/{model}:generateContent?key=…, JSON mode via
+// Gemini generateContent (REST): POST /v1beta/models/{model}:generateContent with the x-goog-api-key header, JSON mode via
 // generationConfig.responseMimeType + responseJsonSchema; the text is at candidates[0].content.parts[0].text.
 // Checked against ai.google.dev / aistudio.google.com docs on 29 Nov 2026. If the schema field is ever rejected
 // (HTTP 400), we retry once in plain JSON mode — the schema is also described in the prompt, and zod validates
@@ -15,9 +15,9 @@ const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 let schemaRejected = false;
 
 async function call(model: string, body: unknown): Promise<{ status: number; json: unknown }> {
-  const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY ?? "")}`, {
+  const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY ?? "" },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(env.CLASSIFIER_TIMEOUT_MS),
   });
@@ -47,7 +47,8 @@ export async function geminiRead(stripped: string, ctx: ClassifierContext): Prom
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       let r = await call(env.GEMINI_MODEL, request(stripped, ctx, !schemaRejected));
-      if (r.status === 400 && !schemaRejected) {
+      // Only a complaint about the schema field itself switches to plain JSON mode (not e.g. a bad key).
+      if (r.status === 400 && !schemaRejected && /schema|unknown name|invalid json payload/i.test(JSON.stringify(r.json))) {
         schemaRejected = true;
         log.warn("gemini rejected the response schema; using plain JSON mode", { detail: JSON.stringify(r.json).slice(0, 300) });
         r = await call(env.GEMINI_MODEL, request(stripped, ctx, false));

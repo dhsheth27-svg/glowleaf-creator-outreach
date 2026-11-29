@@ -25,7 +25,8 @@ describe("gemini reader", () => {
     const r = await geminiRead("I'll do it for 12k", ctx);
     expect(r).toMatchObject({ accept: true, fee: { amount: 12000, firm: true }, confidence: 0.95 });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toContain(":generateContent?key=test-key");
+    expect(url).toMatch(/models\/[^/]+:generateContent$/);
+    expect((init.headers as Record<string, string>)["x-goog-api-key"]).toBe("test-key");
     const body = JSON.parse(String(init.body));
     expect(body.generationConfig).toMatchObject({ responseMimeType: "application/json", temperature: 0 });
     expect(body.generationConfig.responseJsonSchema).toBeTruthy();
@@ -56,7 +57,9 @@ describe("gemini reader", () => {
     expect(await geminiRead("12k", ctx)).toBeNull();
     vi.stubGlobal("fetch", vi.fn(async () => reply(200, { candidates: [] })));
     expect(await geminiRead("12k", ctx)).toBeNull();
-    vi.stubGlobal("fetch", vi.fn(async () => reply(403, { error: { message: "bad key" } })));
+    const badKey = vi.fn(async () => reply(400, { error: { message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } }));
+    vi.stubGlobal("fetch", badKey);
     expect(await geminiRead("12k", ctx)).toBeNull();
+    expect(badKey).toHaveBeenCalledTimes(1); // a bad key is not mistaken for a schema problem
   });
 });
