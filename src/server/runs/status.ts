@@ -174,3 +174,53 @@ export async function recentRejections(limit = 10) {
   return db.select({ filename: uploadAttempts.filename, receivedAt: uploadAttempts.receivedAt, errors: uploadAttempts.errors }).from(uploadAttempts)
     .where(eq(uploadAttempts.result, "VALIDATION_FAILED")).orderBy(desc(uploadAttempts.receivedAt)).limit(limit);
 }
+
+/** Totals across every run, for the home and runs dashboards. */
+export async function portfolioStats() {
+  const db = await getDb();
+  const since = new Date(realNow() - 13 * 86_400_000);
+  const [runRow] = await db.select({
+    runs: sql<number>`count(*)::int`,
+    complete: sql<number>`count(*) filter (where ${runs.status} = 'COMPLETE')::int`,
+    avgMinutes: sql<number | null>`round(avg(extract(epoch from (${runs.completedAt} - ${runs.startedAt})) / 60) filter (where ${runs.completedAt} is not null))::int`,
+  }).from(runs);
+  const byStatus = await db.select({ status: invitations.finalStatus, n: sql<number>`count(*)::int` }).from(invitations).groupBy(invitations.finalStatus);
+  const [money] = await db.select({
+    agreed: sql<number>`coalesce(sum(${invitations.finalFee}), 0)::int`,
+    approvedMax: sql<number>`coalesce(sum(${invitations.maxFeeSnapshot}), 0)::int`,
+    atStandard: sql<number>`count(*) filter (where ${invitations.finalFee} = ${invitations.standardFeeSnapshot})::int`,
+  }).from(invitations).where(eq(invitations.finalStatus, "CONFIRMED"));
+  const [mail] = await db.select({ sent: sql<number>`count(*) filter (where ${messages.status} in ('SENT','SIMULATED'))::int`, blocked: sql<number>`count(*) filter (where ${messages.status} = 'BLOCKED')::int` }).from(messages);
+  const [reads] = await db.select({ replies: sql<number>`count(*)::int`, ai: sql<number>`count(*) filter (where ${inboundEmails.classifierSource} = 'llm+rules')::int` }).from(inboundEmails);
+  const perDay = await db.select({
+    day: sql<string>`to_char(${runs.startedAt} at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`,
+    n: sql<number>`count(*)::int`,
+  }).from(runs).where(sql`${runs.startedAt} >= ${since}`).groupBy(sql`1`);
+
+  const counts = { CONFIRMED: 0, DECLINED: 0, NO_RESPONSE: 0, ESCALATED: 0, IN_PROGRESS: 0 };
+  for (const r of byStatus) counts[(r.status ?? "IN_PROGRESS") as keyof typeof counts] += Number(r.n);
+  const invitationsTotal = Object.values(counts).reduce((a, b) => a + b, 0);
+  const finals = invitationsTotal - counts.IN_PROGRESS;
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const d = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(realNow() - (13 - i) * 86_400_000);
+    return { day: d, label: new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }), value: Number(perDay.find((p) => p.day === d)?.n ?? 0) };
+  });
+  return {
+    runs: Number(runRow.runs),
+    runsComplete: Number(runRow.complete),
+    avgMinutesToComplete: runRow.avgMinutes == null ? null : Number(runRow.avgMinutes),
+    invitations: invitationsTotal,
+    counts,
+    confirmRate: finals ? Math.round((counts.CONFIRMED / finals) * 100) : null,
+    agreed: Number(money.agreed),
+    keptBelowMax: Number(money.approvedMax) - Number(money.agreed),
+    atStandard: Number(money.atStandard),
+    emailsSent: Number(mail.sent),
+    emailsBlocked: Number(mail.blocked),
+    repliesRead: Number(reads.replies),
+    repliesReadByAi: Number(reads.ai),
+    runsPerDay: days,
+  };
+}
+
+export type PortfolioStats = Awaited<ReturnType<typeof portfolioStats>>;

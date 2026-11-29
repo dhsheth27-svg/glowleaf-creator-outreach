@@ -45,7 +45,10 @@ export function merge(args: {
   }
 
   const outOfScope = new Map<string, { type: ReplyInterpretation["outOfScope"][number]["type"]; quote: string }>();
+  // "12k + GST" is a fee question handled by GST_POLICY, not a payment-terms escalation — unless the rules saw real payment terms.
+  const gstOnly = Boolean(rules.fee?.plusGst) && !rules.outOfScope.some((o) => o.type === "PAYMENT_TERMS");
   for (const o of [...(llm?.outOfScope ?? []), ...rules.outOfScope]) {
+    if (gstOnly && o.type === "PAYMENT_TERMS" && /gst/i.test(o.quote)) continue;
     if (!o.coveredByInvitation && !outOfScope.has(o.type)) outOfScope.set(o.type, { type: o.type, quote: o.quote });
   }
 

@@ -1,47 +1,119 @@
 @import "tailwindcss";
 
-/* Calm skincare palette: soft greens and warm neutrals (SPEC §16). */
+/*
+ * Glowleaf look: a soft grey canvas, black ink, one honey-amber accent, pill buttons, generous air.
+ * Status colours were checked for colour-blind separation in both modes (dataviz validator), in stack order:
+ * confirmed, escalated, declined, no response, in progress.
+ */
 :root {
-  --background: #f7f6f1;
-  --surface: #ffffff;
-  --foreground: #1d2a22;
-  --muted: #5b6b60;
-  --border: #dfe3da;
-  --brand: #2f6b4f;
-  --brand-soft: #e3efe7;
+  --background: #ececea;
+  --surface: #f7f7f4;
+  --surface-2: #ffffff;
+  --foreground: #111111;
+  --muted: #66665f;
+  --border: #dcdcd6;
+  --brand: #111111;
+  --brand-soft: #e4e4df;
+  --accent: #c98a1e;
+  --accent-soft: #f4e8cf;
   --warn: #8a5a00;
-  --warn-soft: #fff3d6;
+  --warn-soft: #fff1d2;
+  --st-confirmed: #1f8f5f;
+  --st-escalated: #7b55d6;
+  --st-declined: #d64b5f;
+  --st-noresponse: #c98a1e;
+  --st-progress: #2f86c7;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.05), 0 22px 40px -18px rgb(0 0 0 / 0.28);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #111613;
-    --surface: #18201b;
-    --foreground: #e8eee9;
-    --muted: #a3b2a7;
-    --border: #2b372f;
-    --brand: #8cc9a8;
-    --brand-soft: #1f3328;
+    --background: #0e0e0d;
+    --surface: #171716;
+    --surface-2: #1d1d1b;
+    --foreground: #f2f2ee;
+    --muted: #a3a39b;
+    --border: #2b2b28;
+    --brand: #f2f2ee;
+    --brand-soft: #24241f;
+    --accent: #e0a43a;
+    --accent-soft: #2e2618;
     --warn: #f3c46b;
     --warn-soft: #3a2e14;
+    --st-confirmed: #2fa774;
+    --st-escalated: #8a6fe6;
+    --st-declined: #e2588a;
+    --st-noresponse: #bd8426;
+    --st-progress: #3f95d6;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px -12px rgb(0 0 0 / 0.6);
+    --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.5), 0 22px 40px -18px rgb(0 0 0 / 0.8);
   }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-outfit);
   --font-mono: var(--font-geist-mono);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+  font-feature-settings: "ss01";
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Cards that rise a little under the pointer. */
+.lift {
+  box-shadow: var(--shadow);
+  transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 220ms ease, border-color 220ms ease;
+}
+.lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
+}
+
+/* The honey drip on the hero bottle. */
+@keyframes drip {
+  0%, 15% { transform: scaleY(0); opacity: 0; }
+  30% { opacity: 1; }
+  80% { transform: scaleY(1); opacity: 1; }
+  100% { transform: scaleY(1); opacity: 0; }
+}
+.drip {
+  transform-origin: top;
+  animation: drip 4.5s ease-in infinite;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.rise {
+  animation: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift, .lift:hover { transition: none; transform: none; }
+  .drip, .rise { animation: none; }
+  html { scroll-behavior: auto; }
 }

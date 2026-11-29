@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` runs everything (529 tests) with an in-memory Postgres (PGlite), simulated email and no AI calls.
+`npm test` runs everything (546 tests) with an in-memory Postgres (PGlite), simulated email and no AI calls.
 GitHub Actions runs lint, typecheck, tests and a production build on every push.
 
 | Layer | Where | What it proves |
@@ -27,4 +27,6 @@ unclear, clarify_reply, sarcasm, rude, escalate, info, channel, hinglish, hindi,
 ## Latest results
 - `npm test`: 529 passed.
 - Self-grader on production (29 Nov 2026): A 4/4, B 13/13, C 3/3, D 34/34, G 1/1.
-- AI reader evaluation (`npm run eval:llm`): pending the Anthropic key.
+- AI reader evaluation on the live site (GitHub workflow "Evaluate AI reader", `gemini-3.5-flash-lite`, 30 Nov 2026):
+  first run 98.1% exact (207/211), then 99.5% (210/211) after code-level checks; safety 100% both times.
+  The one remaining miss ("12k + GST" escalated instead of asking for the total) is now fixed in code.

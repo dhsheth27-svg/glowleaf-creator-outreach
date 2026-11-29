@@ -68,7 +68,7 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
 
   return (
     <div className="space-y-6">
-      <Card>
+      <Card hover={false}>
         <div
           role="button"
           tabIndex={0}
@@ -78,19 +78,19 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files?.[0]); }}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition ${drag ? "border-brand bg-brand-soft" : "border-border hover:border-brand hover:bg-brand-soft/50"}`}
+          className={`group flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed px-6 py-14 text-center transition duration-200 ${drag ? "scale-[1.01] border-accent bg-accent-soft" : "border-border hover:border-foreground hover:bg-background/70"}`}
         >
-          <svg aria-hidden viewBox="0 0 24 24" className="mb-3 h-10 w-10 text-brand" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <svg aria-hidden viewBox="0 0 24 24" className="mb-4 h-12 w-12 rounded-full bg-brand p-3 text-background transition duration-300 group-hover:-translate-y-1 group-hover:bg-accent" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <p className="font-medium">{file ? file.name : "Drop your roster here, or click to choose"}</p>
+          <p className="text-lg font-medium">{file ? file.name : "Drop your roster here, or click to choose"}</p>
           <p className="mt-1 text-sm text-muted">{file ? `${(file.size / 1024).toFixed(1)} KB` : "Excel workbook (.xlsx) with Creators and Invitations sheets"}</p>
           <input ref={input} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
-            <input type="checkbox" checked={validateOnly} onChange={(e) => setValidateOnly(e.target.checked)} className="h-4 w-4 accent-[var(--brand)]" />
+            <input type="checkbox" checked={validateOnly} onChange={(e) => setValidateOnly(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
             Validate only (don&apos;t email anyone)
           </label>
           <div className="flex flex-wrap gap-2">
@@ -101,13 +101,13 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
           </div>
         </div>
         {busy && <div className="mt-4"><Spinner label={busy} /></div>}
-        {notice && <p role="status" className="mt-4 rounded-xl bg-brand-soft px-4 py-3 text-sm">{notice}</p>}
+        {notice && <p role="status" className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm">{notice}</p>}
       </Card>
 
       {failure && (
-        <Card className="border-rose-300 dark:border-rose-900">
+        <Card hover={false} className="border-[color:var(--st-declined)]">
           <div role="alert" className="mb-4 space-y-1">
-            <p className="text-lg font-semibold text-rose-700 dark:text-rose-300">No emails were sent to any creator.</p>
+            <p className="text-2xl font-medium tracking-tight">No emails were sent to any creator.</p>
             <p className="text-sm">{failure.message}</p>
             {failure.emailedTo && failure.emailedTo.length > 0 && <p className="text-sm text-muted">We also emailed this list to {failure.emailedTo.join(", ")}.</p>}
           </div>
@@ -122,18 +122,18 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
       )}
 
       {simulation && (
-        <Card title="Try it in one click" actions={<span className="text-xs text-muted">Uses example.com addresses and the simulator; nobody real is emailed</span>}>
+        <Card hover={false} title={<span id="demo" className="scroll-mt-28">Try it in one click</span>} actions={<span className="text-xs text-muted">Uses example.com addresses and the simulator; nobody real is emailed</span>}>
           <div className="grid gap-3 sm:grid-cols-3">
-            <button type="button" disabled={Boolean(busy)} onClick={() => demo("brief")} className="rounded-xl border border-border p-4 text-left transition hover:border-brand hover:bg-brand-soft/60 disabled:opacity-50">
-              <div className="font-medium">The brief&apos;s example</div>
+            <button type="button" disabled={Boolean(busy)} onClick={() => demo("brief")} className="lift group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
+              <div className="flex items-center justify-between font-medium">The brief&apos;s example <span aria-hidden className="transition group-hover:translate-x-1">→</span></div>
               <div className="mt-1 text-sm text-muted">4 creators: a 12k ask, a decline, silence and an exclusivity question.</div>
             </button>
-            <button type="button" disabled={Boolean(busy)} onClick={() => demo("campaign")} className="rounded-xl border border-border p-4 text-left transition hover:border-brand hover:bg-brand-soft/60 disabled:opacity-50">
-              <div className="font-medium">A 12-creator campaign</div>
+            <button type="button" disabled={Boolean(busy)} onClick={() => demo("campaign")} className="lift group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
+              <div className="flex items-center justify-between font-medium">A 12-creator campaign <span aria-hidden className="transition group-hover:translate-x-1">→</span></div>
               <div className="mt-1 text-sm text-muted">Hinglish, counters, opt-outs, questions and a prompt-injection attempt.</div>
             </button>
-            <button type="button" disabled={Boolean(busy)} onClick={() => demo("broken")} className="rounded-xl border border-border p-4 text-left transition hover:border-brand hover:bg-brand-soft/60 disabled:opacity-50">
-              <div className="font-medium">A roster with problems</div>
+            <button type="button" disabled={Boolean(busy)} onClick={() => demo("broken")} className="lift group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
+              <div className="flex items-center justify-between font-medium">A roster with problems <span aria-hidden className="transition group-hover:translate-x-1">→</span></div>
               <div className="mt-1 text-sm text-muted">Missing email, unknown creator, bad fees: see every error at once.</div>
             </button>
           </div>

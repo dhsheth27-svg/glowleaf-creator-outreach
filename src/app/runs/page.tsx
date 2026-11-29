@@ -1,21 +1,26 @@
 import Link from "next/link";
+import { PortfolioDashboard } from "@/components/PortfolioDashboard";
 import { RecentRuns } from "@/components/RecentRuns";
-import { btn, Card } from "@/components/ui";
+import { btn, Card, SectionHead } from "@/components/ui";
+import { portfolioStats, type PortfolioStats } from "@/server/runs/status";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Runs · Glowleaf Outreach" };
 
-export default function RunsPage() {
+export default async function RunsPage() {
+  let stats: PortfolioStats | null = null;
+  try {
+    stats = await portfolioStats();
+  } catch {
+    stats = null;
+  }
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Runs</h1>
-          <p className="text-muted">Every roster you&apos;ve uploaded, newest first.</p>
-        </div>
-        <Link href="/" className={btn.primary}>Upload a roster</Link>
-      </div>
-      <Card>
+    <div className="space-y-12">
+      <SectionHead eyebrow="Runs" title={<>Every roster, <span className="text-muted">newest first</span></>}>
+        <Link href="/#upload" className={btn.primary}>Upload a roster</Link>
+      </SectionHead>
+      {stats && <PortfolioDashboard s={stats} />}
+      <Card hover={false}>
         <RecentRuns limit={50} />
       </Card>
     </div>

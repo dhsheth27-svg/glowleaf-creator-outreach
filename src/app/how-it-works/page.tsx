@@ -34,7 +34,7 @@ function Diagram() {
   ];
   const arrows: [number, number, number, number][] = [[180, 55, 240, 55], [400, 55, 460, 55], [540, 80, 540, 150], [460, 175, 400, 175], [240, 175, 180, 175], [100, 200, 100, 270], [180, 200, 240, 270], [180, 190, 460, 80], [400, 295, 460, 295]];
   return (
-    <svg viewBox="0 0 640 340" role="img" aria-labelledby="diag-t" className="h-auto w-full">
+    <svg viewBox="0 0 640 340" role="img" aria-labelledby="diag-t" className="h-auto w-full [&_rect]:transition-[fill] [&_g:hover_rect]:fill-[var(--accent-soft)]">
       <title id="diag-t">How an upload flows through the system</title>
       <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="fill-[var(--brand)]" /></marker></defs>
       {arrows.map(([a, b, c, d], i) => <line key={i} x1={a} y1={b} x2={c} y2={d} className="stroke-[var(--brand)]" strokeWidth="1.5" markerEnd="url(#arr)" />)}
@@ -53,8 +53,9 @@ export default function HowItWorks() {
   return (
     <div className="space-y-6">
       <div className="max-w-3xl">
-        <h1 className="text-3xl font-semibold tracking-tight">How it works</h1>
-        <p className="mt-2 text-muted">An AI reads creators&apos; replies. Plain, tested code decides every fee and status, so no deal can close above a creator&apos;s approved maximum.</p>
+        <p className="text-[13px] uppercase tracking-[0.12em] text-muted">How it works</p>
+        <h1 className="mt-2 text-4xl font-normal leading-tight tracking-tight sm:text-5xl">An AI reads. Plain code decides.</h1>
+        <p className="mt-3 text-lg text-muted">An AI reads creators&apos; replies. Plain, tested code decides every fee and status, so no deal can close above a creator&apos;s approved maximum.</p>
       </div>
 
       <Card title="The flow"><Diagram /></Card>

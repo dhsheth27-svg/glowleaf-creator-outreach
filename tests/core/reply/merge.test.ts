@@ -96,3 +96,15 @@ describe("merge: code-level checks over the AI", () => {
     expect(run("$200 works", llmFee(200)).fee?.currency).toBe("OTHER");
   });
 });
+
+describe("merge: GST", () => {
+  it("'12k + GST' goes to the GST rule, not an escalation", () => {
+    const m = run("12k + GST", llm({ fee: fee(12000, { plusGst: true }), outOfScope: [{ type: "PAYMENT_TERMS", coveredByInvitation: false, quote: "12k + GST" }] }));
+    expect(m.outOfScope).toEqual([]);
+    expect(m.fee?.plusGst).toBe(true);
+  });
+  it("real payment terms still escalate", () => {
+    const m = run("12k + GST, and 50% advance please", llm({ outOfScope: [{ type: "PAYMENT_TERMS", coveredByInvitation: false, quote: "50% advance" }] }));
+    expect(m.outOfScope.map((o) => o.type)).toContain("PAYMENT_TERMS");
+  });
+});

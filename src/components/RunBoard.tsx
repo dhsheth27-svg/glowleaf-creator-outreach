@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RunStatus } from "@/server/runs/status";
-import { btn, Card, fmtDuration, fmtTime, inr, Spinner, Stat, StatusBadge } from "./ui";
+import { FeeRanges, SegmentedBar, TableView } from "./charts";
+import { btn, Card, fmtDuration, fmtTime, inr, inrCompact, Spinner, Stat, StatusBadge, STATUS_ORDER, STATUS_STYLE, type Status } from "./ui";
 
 type Inv = RunStatus["invitations"][number];
 type Out = { id: string; direction: "OUT"; inviteId: string | null; kind: string; to: string; subject: string; text: string; status: string; createdAt: string; sentAt: string | null; lastError: string | null };
@@ -113,18 +114,18 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-sm text-muted"><Link href="/runs" className="underline">Runs</Link> / {status.token}</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{status.campaigns.join(" · ") || status.filename}</h1>
+          <p className="text-[13px] uppercase tracking-[0.12em] text-muted"><Link href="/runs" className="underline-offset-4 hover:text-foreground hover:underline">Runs</Link> / <span className="font-mono normal-case tracking-normal">{status.token}</span></p>
+          <h1 className="mt-2 text-4xl font-normal tracking-tight sm:text-5xl">{status.campaigns.join(" · ") || status.filename}</h1>
           <p className="mt-1 text-sm text-muted">
             {status.filename} · uploaded {fmtTime(status.startedAt)} · {status.invitations.length} invitation{status.invitations.length === 1 ? "" : "s"}
-            {status.clockOffsetSeconds > 0 && <> · <span className="font-medium text-brand">demo clock +{Math.round(status.clockOffsetSeconds / 60)} min</span></>}
+            {status.clockOffsetSeconds > 0 && <> · <span className="rounded-full bg-accent-soft px-2 py-0.5 font-medium text-foreground">demo clock +{Math.round(status.clockOffsetSeconds / 60)} min</span></>}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {status.status === "COMPLETE" ? (
-            <span className="rounded-full bg-brand-soft px-3 py-1 text-sm font-medium text-brand">Complete · summary sent {status.summarySentAt ? fmtTime(status.summarySentAt) : ""}</span>
+            <span className="inline-flex items-center gap-2 rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-background"><span className="h-2 w-2 rounded-full" style={{ background: "var(--st-confirmed)" }} />Complete · summary sent {status.summarySentAt ? fmtTime(status.summarySentAt) : ""}</span>
           ) : (
-            <span className="rounded-full bg-sky-100 px-3 py-1 text-sm font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">Running · summary pending</span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-2 px-4 py-1.5 text-sm font-medium"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: "var(--st-progress)" }} /><span className="relative h-2 w-2 rounded-full" style={{ background: "var(--st-progress)" }} /></span>Running · summary pending</span>
           )}
           <a className={btn.small} href={`/api/runs/${runId}/export`}>Export CSV</a>
           <a className={btn.small} href={`/api/runs/${runId}`} target="_blank" rel="noreferrer">JSON</a>
@@ -136,12 +137,35 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="Elapsed" value={fmtDuration(elapsed)} hint="on the run clock" />
         <Stat label="Cut-off in" value={status.status === "COMPLETE" ? "Done" : fmtDuration(Math.max(0, left))} hint="everything final by then" />
-        {(["CONFIRMED", "DECLINED", "NO_RESPONSE", "ESCALATED"] as const).map((k) => (
-          <button key={k} type="button" onClick={() => setFilter(filter === k ? "ALL" : k)} className={`rounded-xl border p-3 text-left transition ${filter === k ? "border-brand bg-brand-soft" : "border-border bg-background/60 hover:border-brand"}`} aria-pressed={filter === k}>
+        {(["CONFIRMED", "ESCALATED", "DECLINED", "NO_RESPONSE"] as const).map((k) => (
+          <button key={k} type="button" onClick={() => setFilter(filter === k ? "ALL" : k)} className={`lift rounded-2xl border p-4 text-left ${filter === k ? "border-foreground bg-surface-2" : "border-border bg-surface-2"}`} aria-pressed={filter === k}>
             <StatusBadge status={k} />
-            <div className="mt-1 text-xl font-semibold tabular-nums">{status.counts[k]}</div>
+            <div className="mt-2 text-2xl font-semibold tabular-nums tracking-tight">{status.counts[k]}</div>
+            <div className="text-xs text-muted">{filter === k ? "Showing only these · click to clear" : "Click to filter"}</div>
           </button>
         ))}
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-5">
+        <Card title="Where this run stands" className="lg:col-span-2">
+          <SegmentedBar segments={STATUS_ORDER.map((k: Status) => ({ key: k, label: STATUS_STYLE[k].label, value: status.counts[k], color: STATUS_STYLE[k].color }))} height={22} />
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <Stat label="Agreed" value={inrCompact(status.metrics.totalAgreed)} hint={`${status.metrics.confirmed} confirmed`} accent />
+            <Stat label="Kept below max" value={inrCompact(status.metrics.keptBelowMaximum)} hint="on confirmed deals" />
+          </div>
+          <TableView head={["Status", "Invitations"]} rows={STATUS_ORDER.map((k) => [STATUS_STYLE[k].label, status.counts[k]])} />
+        </Card>
+        <Card title="Fees against each creator's approved range" className="lg:col-span-3">
+          <FeeRanges
+            onPick={setOpen}
+            rows={status.invitations.map((i) => ({
+              id: i.inviteId, label: i.inviteId, standard: i.standardFee, max: i.maxFee,
+              fee: i.status === "CONFIRMED" ? i.finalFee : i.status === "IN_PROGRESS" ? i.offerOnTable : null,
+              status: i.status, color: STATUS_STYLE[(i.status in STATUS_STYLE ? i.status : "IN_PROGRESS") as Status].color,
+            }))}
+          />
+          <TableView head={["Invite", "Standard", "Max", "Agreed / offer", "Status"]} rows={status.invitations.map((i) => [i.inviteId, inr(i.standardFee), inr(i.maxFee), i.status === "CONFIRMED" ? inr(i.finalFee) : inr(i.offerOnTable), STATUS_STYLE[(i.status in STATUS_STYLE ? i.status : "IN_PROGRESS") as Status].label])} />
+        </Card>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -150,9 +174,9 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
             title={<>Invitations {status.counts.IN_PROGRESS > 0 && <span className="ml-2 text-sm font-normal text-muted">{status.counts.IN_PROGRESS} still being chased</span>}</>}
             actions={filter !== "ALL" ? <button className={btn.small} onClick={() => setFilter("ALL")}>Show all</button> : undefined}
           >
-            <div className="-mx-5 overflow-x-auto">
+            <div className="-mx-6 overflow-x-auto">
               <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="text-xs uppercase tracking-wide text-muted">
+                <thead className="text-[11px] uppercase tracking-[0.12em] text-muted">
                   <tr>
                     <th scope="col" className="px-5 py-2">Invite</th>
                     <th scope="col" className="px-3 py-2">Creator</th>
@@ -164,12 +188,12 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
                 </thead>
                 <tbody>
                   {invs.map((i) => (
-                    <tr key={i.id} className="cursor-pointer border-t border-border align-top transition hover:bg-brand-soft/40" onClick={() => setOpen(i.inviteId)}>
+                    <tr key={i.id} className="group cursor-pointer border-t border-border align-top transition-colors hover:bg-background/70" onClick={() => setOpen(i.inviteId)}>
                       <td className="whitespace-nowrap px-5 py-3 font-mono text-xs">
                         <button type="button" className="underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brand" onClick={(e) => { e.stopPropagation(); setOpen(i.inviteId); }}>{i.inviteId}</button>
                       </td>
                       <td className="px-3 py-3">
-                        <div className="font-medium">{i.creatorName}</div>
+                        <div className="font-medium transition group-hover:translate-x-0.5">{i.creatorName}</div>
                         <div className="text-xs text-muted">{i.niche || "—"} · {i.creatorEmail}</div>
                       </td>
                       <td className="px-3 py-3 text-right tabular-nums text-muted">{inr(i.standardFee)}<br />{inr(i.maxFee)}</td>
