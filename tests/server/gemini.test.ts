@@ -52,6 +52,20 @@ describe("gemini reader", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("never waits past its 25 s budget: after one long wait, rules decide alone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      const fetchMock = vi.fn(async () => reply(429, { error: { message: "quota", details: [{ retryDelay: "18s" }] } }));
+      vi.stubGlobal("fetch", fetchMock);
+      const p = geminiRead("12k", ctx);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await p).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives up quietly after repeated 429s", async () => {
     const fetchMock = vi.fn(async () => reply(429, { error: { message: "quota", details: [{ retryDelay: "0.01s" }] } }));
     vi.stubGlobal("fetch", fetchMock);

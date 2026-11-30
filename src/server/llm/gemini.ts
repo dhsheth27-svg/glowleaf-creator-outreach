@@ -14,12 +14,16 @@ import { LlmOutput, RESPONSE_SCHEMA, SYSTEM_PROMPT, toReading, userPrompt } from
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 let schemaRejected = false;
 
-async function call(model: string, body: unknown): Promise<{ status: number; json: unknown }> {
+// Total time we give Gemini per reply, retries included. Past it the rules reader decides alone, so a rate-limited
+// key can never push a request past the hosting time limit (60 s).
+const BUDGET_MS = 25_000;
+
+async function call(model: string, body: unknown, timeoutMs: number): Promise<{ status: number; json: unknown }> {
   const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY ?? "" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(env.CLASSIFIER_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   return { status: res.status, json: await res.json().catch(() => null) };
 }
@@ -52,21 +56,28 @@ function retryDelayMs(json: unknown, attempt: number): number {
 export async function geminiRead(stripped: string, ctx: ClassifierContext): Promise<Reading | null> {
   if (!env.GEMINI_API_KEY) return null;
   const attempts = 4;
+  const deadline = Date.now() + BUDGET_MS;
+  const left = () => Math.min(env.CLASSIFIER_TIMEOUT_MS, deadline - Date.now());
+  /** Waits before the next try, or says to stop when the wait plus a fair call (3 s) would not fit the budget. */
+  const waitOrStop = async (ms: number) => {
+    if (Date.now() + ms + 3000 > deadline) return false;
+    await sleep(ms);
+    return true;
+  };
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      let r = await call(env.GEMINI_MODEL, request(stripped, ctx, !schemaRejected));
+      let r = await call(env.GEMINI_MODEL, request(stripped, ctx, !schemaRejected), left());
       // Only a complaint about the schema field itself switches to plain JSON mode (not e.g. a bad key).
       if (r.status === 400 && !schemaRejected && /schema|unknown name|invalid json payload/i.test(JSON.stringify(r.json))) {
         schemaRejected = true;
         log.warn("gemini rejected the response schema; using plain JSON mode", { detail: JSON.stringify(r.json).slice(0, 300) });
-        r = await call(env.GEMINI_MODEL, request(stripped, ctx, false));
+        r = await call(env.GEMINI_MODEL, request(stripped, ctx, false), left());
       }
       if (r.status === 429 || r.status >= 500) {
-        if (attempt === attempts - 1) {
+        if (attempt === attempts - 1 || !(await waitOrStop(r.status === 429 ? retryDelayMs(r.json, attempt) : 400 * 2 ** attempt))) {
           log.warn("gemini unavailable; using rules only", { status: r.status, detail: JSON.stringify(r.json).slice(0, 200) });
           return null;
         }
-        await sleep(r.status === 429 ? retryDelayMs(r.json, attempt) : 400 * 2 ** attempt);
         continue;
       }
       if (r.status !== 200) {
@@ -83,7 +94,7 @@ export async function geminiRead(stripped: string, ctx: ClassifierContext): Prom
       return toReading(parsed.data);
     } catch (err) {
       log.warn("gemini call failed", { attempt, err: String(err).slice(0, 200) });
-      if (attempt < attempts - 1) await sleep(400 * 2 ** attempt);
+      if (attempt === attempts - 1 || !(await waitOrStop(400 * 2 ** attempt))) return null;
     }
   }
   return null;
