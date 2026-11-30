@@ -12,11 +12,15 @@ const reply = (status: number, body: unknown) => new Response(JSON.stringify(bod
 const candidate = (text: string) => ({ candidates: [{ content: { parts: [{ text }] } }] });
 
 let geminiRead: typeof import("@/server/llm/gemini").geminiRead;
+let resetCooldown: () => void;
 beforeAll(async () => {
   vi.stubEnv("GEMINI_API_KEY", "test-key");
-  ({ geminiRead } = await import("@/server/llm/gemini"));
+  ({ geminiRead, resetGeminiCooldownForTests: resetCooldown } = await import("@/server/llm/gemini"));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetCooldown();
+});
 
 describe("gemini reader", () => {
   it("returns a validated reading and never sends the maximum fee", async () => {
@@ -58,8 +62,11 @@ describe("gemini reader", () => {
       const fetchMock = vi.fn(async () => reply(429, { error: { message: "quota", details: [{ retryDelay: "18s" }] } }));
       vi.stubGlobal("fetch", fetchMock);
       const p = geminiRead("12k", ctx);
-      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.advanceTimersByTimeAsync(20_000); // one 18 s wait, then it stops
       expect(await p).toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      // While Google's wait runs, the next reply skips Gemini at once.
+      expect(await geminiRead("12k", ctx)).toBeNull();
       expect(fetchMock).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();

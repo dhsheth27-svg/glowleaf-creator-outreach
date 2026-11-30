@@ -26,7 +26,7 @@ async function check(area: string, name: string, fn: () => Promise<string | void
   try {
     record(area, name, true, (await fn()) ?? "");
   } catch (err) {
-    record(area, name, false, String(err instanceof Error ? err.message : err).slice(0, 300));
+    record(area, name, false, String(err instanceof Error ? `${err.message}${err.cause ? ` (${String((err.cause as { code?: string }).code ?? err.cause)})` : ""}` : err).slice(0, 300));
   }
 }
 const assert = (cond: unknown, msg: string) => {

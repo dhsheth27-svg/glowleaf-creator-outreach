@@ -17,6 +17,10 @@ let schemaRejected = false;
 // Total time we give Gemini per reply, retries included. Past it the rules reader decides alone, so a rate-limited
 // key can never push a request past the hosting time limit (60 s).
 const BUDGET_MS = 25_000;
+// After a 429 we gave up on, skip Gemini until Google's retryDelay has passed (per instance), so a used-up
+// quota costs each reply nothing instead of a 20 s wait.
+let coolUntil = 0;
+export const resetGeminiCooldownForTests = () => void (coolUntil = 0);
 
 async function call(model: string, body: unknown, timeoutMs: number): Promise<{ status: number; json: unknown }> {
   const res = await fetch(`${ENDPOINT}/${encodeURIComponent(model)}:generateContent`, {
@@ -54,7 +58,7 @@ function retryDelayMs(json: unknown, attempt: number): number {
 }
 
 export async function geminiRead(stripped: string, ctx: ClassifierContext): Promise<Reading | null> {
-  if (!env.GEMINI_API_KEY) return null;
+  if (!env.GEMINI_API_KEY || Date.now() < coolUntil) return null;
   const attempts = 4;
   const deadline = Date.now() + BUDGET_MS;
   const left = () => Math.min(env.CLASSIFIER_TIMEOUT_MS, deadline - Date.now());
@@ -74,8 +78,10 @@ export async function geminiRead(stripped: string, ctx: ClassifierContext): Prom
         r = await call(env.GEMINI_MODEL, request(stripped, ctx, false), left());
       }
       if (r.status === 429 || r.status >= 500) {
-        if (attempt === attempts - 1 || !(await waitOrStop(r.status === 429 ? retryDelayMs(r.json, attempt) : 400 * 2 ** attempt))) {
-          log.warn("gemini unavailable; using rules only", { status: r.status, detail: JSON.stringify(r.json).slice(0, 200) });
+        const wait = r.status === 429 ? retryDelayMs(r.json, attempt) : 400 * 2 ** attempt;
+        if (attempt === attempts - 1 || !(await waitOrStop(wait))) {
+          if (r.status === 429) coolUntil = Date.now() + wait;
+          log.warn("gemini unavailable; using rules only", { status: r.status, detail: JSON.stringify(r.json).slice(0, 600) });
           return null;
         }
         continue;
