@@ -131,6 +131,11 @@ export function validate(
         const res = parseFeeCell(typeof raw === "boolean" ? String(raw) : raw);
         const where = { sheet, row: r.row, column: col, value: text(raw) };
         if (res.ok) {
+          // The database stores fees as 32-bit integers (up to ~₹214 crore); anything near that is a typo.
+          if (res.value > 1_00_00_00_000) {
+            add(issue("ERR_FEE_TOO_LARGE", where, `${col} ${res.value} is above ₹1,00,00,00,000 (100 crore).`, "Check the amount; it looks like a typo."));
+            return null;
+          }
           if (res.value > HIGH_FEE) add(issue("W_FEE_UNUSUALLY_HIGH", where, `${col} ${res.value} is above ₹1,00,00,000.`, "Double-check the amount."));
           return res.value;
         }

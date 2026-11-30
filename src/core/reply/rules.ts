@@ -4,20 +4,22 @@ import type { FeeReading, InvitationTerms, OutOfScopeType, QuestionTopic, Readin
 // SPEC §10.7: the rules-only reader. Used on its own when the LLM is unavailable, and always as a cross-check.
 
 const OPT_OUT = [
-  /\bstop (?:e-?mailing|emailing|contacting|messaging|sending)\b/, /\b(?:don'?t|do not|dont|pls don'?t|please don'?t) (?:e-?mail|contact|message|send)\b/,
-  /\bremove me\b/, /\bunsubscribe me\b/, /\btake me off\b/, /\bno more (?:e-?mails|emails|messages)\b/, /\bleave me alone\b/,
-  /\bmat bhejo\b/, /\bcontact mat karo\b/, /\bmail mat karo\b/, /\bmujhe contact mat\b/, /मत भेजो/, /संपर्क मत/, /\bnever (?:e-?mail|contact) me\b/,
+  /(?<!\b(?:don'?t|dont|do not|never|pls don'?t|please don'?t) )\bstop (?:e-?mailing|emailing|mailing|contacting|messaging|sending)\b/, /\b(?:don'?t|do not|dont|pls don'?t|please don'?t) (?:e-?mail|contact|message|send)\b/,
+  /\bremove me\b/, /\bunsubscribe\b/, /\bopt me out\b/, /\bopt(?:-| )?out of (?:these |your |all |the )?(?:e-?mails|emails|mails|messages|mailing|list)/, /^\W*(?:stop|opt[- ]?out)\W*$/,
+  /\b(?:don'?t|do not|dont) want (?:to (?:receive|get) )?(?:any |these |your |more |such )*(?:e-?mails|emails|mails|messages)\b/, /\btake me off\b/, /\bno more (?:e-?mails|emails|messages)\b/, /\bleave me alone\b/,
+  /\bmat bhejo\b/, /\bcontact mat karo\b/, /\be?-?mails? mat (?:karo|bhejo|kariye)\b/, /\bmujhe contact mat\b/, /मत भेजो/, /संपर्क मत/, /\bnever (?:e-?mail|contact) me\b/,
 ];
 const CHANNEL = /\b(?:whats\s?app|wa\.me|call me|phone me|ring me|text me|sms me|dm me|ping me|message me on|insta(?:gram)? dm|telegram|reach me on|contact me on)\b/;
 const DECLINE = [
   /\bnot interested\b/, /\bno,? thanks?\b/, /\bno thank you\b/, /\bi'?ll pass\b/, /\bi will pass\b/, /\bpass on this\b/,
   /\b(?:can'?t|cannot|can not|won'?t be able to|unable to) (?:do|take) (?:this|it|up)\b/, /\bnot for me\b/, /\bfully booked\b/,
   /\bnot this time\b/, /\b(?:have|need) to decline\b/, /\bnot available\b/, /\bnot possible for me\b/, /\bi decline\b/,
+  /\b(?:absolutely|definitely|certainly|of course|surely) not\b/, /\bno way\b/, /\bnope\b/,
   /\bnahi+n?\b/, /\bnai hoga\b/, /\bnahi ho payega\b/, /नहीं/, /\bno\s*$/,
 ];
 const ACCEPT = [
   /\byes\b/, /\byep\b/, /\byeah\b/, /\bsure\b/, /\bdone\b/, /\bdeal\b/, /\bconfirmed?\b/, /\bworks for me\b/, /\bhappy to\b/,
-  /\blet'?s do (?:it|this)\b/, /\bgo ahead\b/, /\bcount me in\b/, /\bi'?m in\b/, /\bsounds good\b/, /\bagreed\b/, /\babsolutely\b/,
+  /\blet'?s do (?:it|this)\b/, /\bgo ahead\b/, /\bcount me in\b/, /\bi'?m in\b/, /\bsounds good\b/, /\bagreed\b/, /\babsolutely\b(?! not)/,
   /\bhaan\b/, /\bha+n ji\b/, /\btheek hai\b/, /\bthik hai\b/, /\bchalega\b/, /\bdone hai\b/, /\bpakka\b/, /\block it in\b/,
   /हाँ|हां/, /ठीक है/, /चलेगा/, /कर (?:सकती|सकता|दूंगी|दूंगा|दूँगी|दूँगा)/,
 ];
@@ -33,7 +35,7 @@ const OOS: { type: OutOfScopeType; re: RegExp }[] = [
   { type: "EXCLUSIVITY", re: /\bexclusiv\w*|\bno (?:other |competing |competitor )\w*\s*(?:brand|post)|\bcompetitor\w*|\bcategory lock\b/ },
   { type: "AD_USAGE", re: /\bwhitelist\w*|\bspark ads?\b|\bpartnership ads?\b|\bbranded content ads?\b|\bboost\w*|\bpaid (?:usage|media|ads?)\b|\busage rights?\b|\bad rights?\b|\bad usage\b|\bdark posts?\b|\b(?:run|use|using|in|for) (?:it |them |the content |my content |this )?(?:in |for |as )?(?:your )?(?:paid )?ads\b|\bads? (?:usage|rights?)\b/ },
   { type: "CONTENT_REUSE", re: /\brepurpos\w*|\bperpetual\w*|\braw footage\b|\blicens\w*|\bre-?use\b|\bwebsite\b|\bpackaging\b|\be-?commerce\b|\bamazon listing\b|\bproduct page\b|\bin perpetuity\b/ },
-  { type: "TERMS_CHANGE", re: /\bextension\b|\bextend (?:the )?deadline\b|\binstead\b|\bonly (?:1|one|a single) (?:reel|story|post)\b|\bno stories\b|\bfewer\b|\bpush (?:the )?(?:deadline|date)\b|\breschedul\w*|\blater date\b|\bdifferent (?:date|platform)\b|\bpost (?:it )?on (?:the )?\d{1,2}(?:st|nd|rd|th)?\b|\byoutube\b|\bskip the (?:reel|stor(?:y|ies))\b/ },
+  { type: "TERMS_CHANGE", re: /\bextension\b|\bextend (?:the )?deadline\b|\binstead\b|\bonly (?:1|one|a single) (?:reel|story|post)\b|\bno stories\b|\bfewer\b|\bpush (?:the )?(?:deadline|date)\b|\breschedul\w*|\blater date\b|\bdifferent (?:date|platform)\b|\bpost (?:it )?on (?:the )?\d{1,2}(?:st|nd|rd|th)?\b|\byoutube\b|\bskip the (?:reel|stor(?:y|ies))\b|\b(?:just|only) (?:the |a |one |1 )?(?:reel|stor(?:y|ies)|post)\b(?! and)|\bnot (?:interested in|doing) (?:the |any )?(?:stor(?:y|ies)|reels?|posts?)\b/ },
   { type: "PAYMENT_TERMS", re: /\badvance\b|\bupfront\b|\bup-front\b|\b50 ?%|\bcontract\b|\bnda\b|\bpayment terms?\b|\bnet ?\d{2}\b|\btds\b|\bpaid within\b|\bpayment (?:within|before|after)\b/ },
   { type: "BARTER", re: /\bbarter\b|\bfor free\b|\bfree (?:of cost|products? instead)\b|\bin exchange for (?:the )?products?\b|\bpr (?:package|box)\b|\bgifted\b|\bjust (?:send|the) products?\b/ },
   { type: "EXTRA_COSTS", re: /\btravel\w*|\bshoot (?:cost|charges?)\b|\bprops?\b|\bextra revisions?\b|\bstudio (?:cost|charges?|rent)\b|\bmakeup artist\b|\bproduction cost\w*/ },
@@ -49,6 +51,16 @@ const TOPIC: { topic: QuestionTopic; re: RegExp }[] = [
 ];
 const WH_START = /^(?:what|when|where|which|who|how)\b/;
 
+// Phrases whose "no/not/don't" is friendly ("no problem", "don't mind"): read them as "ok".
+const neutral = (t: string) => t.replace(/\b(?:no problem|no worries|not a problem|no issues?|not an issue|(?:do|would)n'?t mind|not bad|why not|can'?t wait)\b/g, "ok");
+const REJECTED = /\b(?:not|no|never|won'?t|can'?t|cannot|don'?t|doesn'?t|isn'?t|wouldn'?t|nahi+n?|nai)\b|\btoo (?:low|less|little|small)\b|नहीं/;
+/** The words around an amount up to the nearest clause break: "No, | 10k is not possible | , …". */
+function clauseAround(text: string, a: { index: number; raw: string }): string {
+  const t = text.toLowerCase();
+  const BREAK = /[,.;!?\n]|\bbut\b|\bthough\b/;
+  return `${t.slice(0, a.index).split(BREAK).at(-1)} ${t.slice(a.index + a.raw.length).split(BREAK)[0]}`;
+}
+
 const sentences = (t: string) => t.split(/(?<=[.!?\n])\s+/).map((s) => s.trim()).filter(Boolean);
 
 /** Which amount (if any) is the creator's proposal. Prefers explicit money; the last one wins ("usually 15k, for you 13k"). */
@@ -61,10 +73,14 @@ export function pickFee(amounts: Amount[], text: string): Amount | null {
 export function rulesRead(stripped: string, terms: InvitationTerms): Reading {
   const text = stripped.trim();
   // "yesss count me innnn" -> "yes count me in" for pattern matching (amounts are read from the original text).
-  const lower = text.toLowerCase().replace(/([a-z])\1{2,}/g, "$1");
+  // "No problem/no worries" mean yes; read them as "ok" so their "no" doesn't negate or decline.
+  const lower = neutral(text.toLowerCase().replace(/([a-z])\1{2,}/g, "$1"));
   const invitationText = `${terms.campaign} ${terms.product ?? ""} ${terms.deliverables}`.toLowerCase();
   const amounts = extractAmounts(text);
-  const picked = pickFee(amounts, text);
+  const candidate = pickFee(amounts, text);
+  // "Definitely not for 10k", "10k doesn't work", "10k is too low": an amount turned down is not a proposal.
+  const feeRejected = Boolean(candidate && !candidate.atLeast && REJECTED.test(neutral(clauseAround(text, candidate))));
+  const picked = feeRejected ? null : candidate;
 
   const optOut = OPT_OUT.some((re) => re.test(lower));
   const alternateChannelOnly = CHANNEL.test(lower);
@@ -109,7 +125,7 @@ export function rulesRead(stripped: string, terms: InvitationTerms): Reading {
     questions.push({ topic: TOPIC.find((t) => t.re.test(sl))?.topic ?? "OTHER", text: s.slice(0, 300) });
   }
 
-  const accept = acceptHit && !declineHit && !hedged && !optOut;
+  const accept = acceptHit && !declineHit && !hedged && !optOut && !feeRejected;
   const decline = declineHit && !acceptHit;
   const signals = [optOut, accept, decline, Boolean(fee), outOfScope.length > 0, questions.length > 0, alternateChannelOnly].filter(Boolean).length;
   const conflicted = (acceptHit && (declineHit || hedged)) || (acceptHit && fee && !fee.firm);

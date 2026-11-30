@@ -15,8 +15,12 @@ export const REQUIRED_COLUMNS: Record<SheetName, string[]> = {
 };
 const OPTIONAL_COLUMNS: Record<SheetName, string[]> = { Creators: [], Invitations: ["product"] };
 
-export const normalizeHeader = (h: string) =>
-  h.trim().toLowerCase().replace(/[\s\-.]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+// Common spellings of the template's headers ("E-mail", "Email ID", "Manager Email Address").
+const HEADER_ALIASES: Record<string, string> = { e_mail: "email", email_id: "email", email_address: "email", manager_e_mail: "manager_email", manager_email_id: "manager_email", manager_email_address: "manager_email" };
+export const normalizeHeader = (h: string) => {
+  const n = h.trim().toLowerCase().replace(/[\s\-.]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+  return HEADER_ALIASES[n] ?? n;
+};
 export const normalizeSheetName = (n: string) => n.trim().toLowerCase().replace(/[\s_]+/g, " ");
 
 const ERROR_TEXT: Record<number, string> = {
