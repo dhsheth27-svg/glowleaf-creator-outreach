@@ -52,7 +52,9 @@ const TOPIC: { topic: QuestionTopic; re: RegExp }[] = [
 const WH_START = /^(?:what|when|where|which|who|how)\b/;
 
 // Phrases whose "no/not/don't" is friendly ("no problem", "don't mind"): read them as "ok".
-const neutral = (t: string) => t.replace(/\b(?:no problem|no worries|not a problem|no issues?|not an issue|(?:do|would)n'?t mind|not bad|why not|can'?t wait)\b/g, "ok");
+const neutral = (t: string) => t
+  .replace(/\b(?:no problem|no worries|not a problem|no issues?|not an issue|(?:do|would)n'?t mind|not bad|why not|can'?t wait)\b/g, "ok")
+  .replace(/\b(?:no|nothing) (?:extra|hidden|additional)(?: (?:charges?|costs?|fees?))?\b|\b(?:no|nothing|not a rupee|not a paisa) less\b(?!\s+than)/g, "ok");
 const REJECTED = /\b(?:not|no|never|won'?t|can'?t|cannot|don'?t|doesn'?t|isn'?t|wouldn'?t|nahi+n?|nai)\b|\btoo (?:low|less|little|small)\b|नहीं/;
 /** The words around an amount up to the nearest clause break: "No, | 10k is not possible | , …". */
 function clauseAround(text: string, a: { index: number; raw: string }): string {
@@ -90,7 +92,6 @@ export function rulesRead(stripped: string, terms: InvitationTerms): Reading {
     const m = re.exec(lower);
     return m ? !NEGATION.test(lower.slice(0, m.index)) : false;
   }) || OPENER_OK.test(lower);
-  const declineHit = !picked && DECLINE.some((re) => re.test(lower));
 
   let fee: FeeReading | null = null;
   if (picked) {
@@ -101,6 +102,11 @@ export function rulesRead(stripped: string, terms: InvitationTerms): Reading {
       basis: picked.perItem ? "per_item" : "total", currency: picked.currency, plusGst: picked.plusGst, raw: picked.raw,
     };
   }
+  // A decline counts unless it sits beside a proposal; "10k? No thanks" (a fee only asked about, then turned down,
+  // with no "if not") is still a no.
+  const afterFee = picked ? lower.slice(Math.max(0, lower.indexOf(picked.raw.toLowerCase())) + picked.raw.length) : "";
+  const declinesQuery = Boolean(fee && !fee.firm && !picked?.atLeast && !COMMIT.test(lower) && !/\bif not\b|\botherwise\b|\belse\b/.test(lower) && DECLINE.some((re) => re.test(afterFee)));
+  const declineHit = (!picked || declinesQuery) && DECLINE.some((re) => re.test(lower));
 
   const outOfScope: Reading["outOfScope"] = [];
   for (const { type, re } of OOS) {

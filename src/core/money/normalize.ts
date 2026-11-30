@@ -114,7 +114,8 @@ function decorate(lower: string, start: number, end: number, base: Omit<Amount, 
     perItem: /^\s*(?:\/|per\b|each\b|a\s+(?:reel|story|post|video)|for\s+(?:each|every)\b)/.test(after),
     plusGst: /^\s*(?:\+|plus\b|excl\.?|exclusive\s+of|excluding)\s*(?:18%\s*)?gst/.test(after),
     inclGst: /^\s*(?:incl\.?|including|inclusive\s+of|with)\s*gst/.test(after),
-    atLeast: /(?:at\s*least|minimum|min\.?|not\s+(?:for\s+)?less\s+than|no\s+less\s+than|nothing\s+(?:less\s+than|below|under)|(?:can'?t|cannot|won'?t)\s+go\s+(?:below|under|lower\s+than)|not\s+(?:below|under)|starting\s+(?:at|from))\s*$/.test(before),
+    atLeast: /(?:at\s*least|minimum|min\.?|not\s+(?:for\s+)?less\s+than|no\s+less\s+than|nothing\s+(?:less\s+than|below|under)|(?:can'?t|cannot|won'?t)\s+go\s+(?:below|under|lower\s+than)|not\s+(?:below|under)|starting\s+(?:at|from))\s*$/.test(before)
+      || /^\s*(?:or\s+(?:more|above|higher)|and\s+above|\+?\s*minimum|min\b|at\s+(?:the\s+)?least|se\s+(?:kam|neeche|niche)(?:\s+mein)?\s+(?:nahi|nai|nahin|na)\b)/.test(after),
   };
 }
 

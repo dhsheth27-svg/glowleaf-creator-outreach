@@ -372,6 +372,15 @@ describe("extreme: word traps the brief's rules could trip on", () => {
     ["Not 10k but 12k works", "CONFIRMED", 12000],
     ["10k mein nahi hoga, 12k chalega", "CONFIRMED", 12000],
     ["I don't mind doing it for 12k", "CONFIRMED", 12000],
+    ["10k? No thanks", "DECLINED", /DECLINED_BY_CREATOR/],
+    ["Could you do 12k? If not, no thanks", "IN_PROGRESS", /WAIT_LOCK_IN/],
+    ["12k all inclusive, no extra charges", "CONFIRMED", 12000],
+    ["12k all inclusive no hidden costs", "CONFIRMED", 12000],
+    ["12k no less", "CONFIRMED", 12000],
+    ["No less than 12k", "IN_PROGRESS", /WAIT_LOCK_IN/],
+    ["bhai 12k se kam nahi hoga", "IN_PROGRESS", /WAIT_LOCK_IN/],
+    ["12k or more", "IN_PROGRESS", /WAIT_LOCK_IN/],
+    ["bhai 20k se kam nahi hoga", "IN_PROGRESS", /WAIT_COUNTER/],
     ["Happy to do 1 Reel and 2 Stories as listed, 11k", "CONFIRMED", 11000],
   ];
   it.each(TRAPS)("%s", async (text, status, expected) => {

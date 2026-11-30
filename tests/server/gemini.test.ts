@@ -12,10 +12,11 @@ const reply = (status: number, body: unknown) => new Response(JSON.stringify(bod
 const candidate = (text: string) => ({ candidates: [{ content: { parts: [{ text }] } }] });
 
 let geminiRead: typeof import("@/server/llm/gemini").geminiRead;
+let retryDelayMs: typeof import("@/server/llm/gemini").retryDelayMs;
 let resetCooldown: () => void;
 beforeAll(async () => {
   vi.stubEnv("GEMINI_API_KEY", "test-key");
-  ({ geminiRead, resetGeminiCooldownForTests: resetCooldown } = await import("@/server/llm/gemini"));
+  ({ geminiRead, retryDelayMs, resetGeminiCooldownForTests: resetCooldown } = await import("@/server/llm/gemini"));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -71,6 +72,26 @@ describe("gemini reader", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("reads Google's retry waits in every format, capped at an hour", () => {
+    const d = (retryDelay: string) => retryDelayMs({ error: { details: [{ retryDelay }] } }, 0);
+    expect(d("12s")).toBe(12_250);
+    expect(d("0.5s")).toBe(750);
+    expect(d("1m30s")).toBe(90_250);
+    expect(d("15027.8s")).toBe(3_600_000);
+    expect(d("4h10m27.84s")).toBe(3_600_000);
+    expect(d("junk")).toBe(800);
+  });
+
+  it("a daily-quota 429 (wait of hours) skips Gemini at once, with no wait, and stays skipped", async () => {
+    const fetchMock = vi.fn(async () => reply(429, { error: { message: "quota", details: [{ retryDelay: "15027s" }] } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const t0 = Date.now();
+    expect(await geminiRead("12k", ctx)).toBeNull();
+    expect(await geminiRead("12k", ctx)).toBeNull();
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("gives up quietly after repeated 429s", async () => {

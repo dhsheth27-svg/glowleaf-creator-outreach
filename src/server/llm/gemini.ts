@@ -50,11 +50,12 @@ function extractText(json: unknown): string | null {
   return parts?.map((p) => p.text ?? "").join("").trim() || null;
 }
 
-/** Google's 429 says how long to wait (google.rpc.RetryInfo retryDelay, e.g. "12s"). Capped at 20 s. */
-function retryDelayMs(json: unknown, attempt: number): number {
+/** How long Google's 429 says to wait (RetryInfo retryDelay: "12s", "15027.8s" or "4h10m27s"), in ms; capped at 1 hour. */
+export function retryDelayMs(json: unknown, attempt: number): number {
   const details = (json as { error?: { details?: { retryDelay?: string }[] } })?.error?.details ?? [];
-  const s = Number(details.find((d) => d.retryDelay)?.retryDelay?.replace(/s$/, ""));
-  return Math.min(20_000, Number.isFinite(s) && s > 0 ? s * 1000 + 250 : 800 * 2 ** attempt);
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?$/.exec(details.find((d) => d.retryDelay)?.retryDelay?.trim() ?? "");
+  const s = m && (m[1] || m[2] || m[3]) ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : NaN;
+  return Math.min(3_600_000, Number.isFinite(s) && s > 0 ? s * 1000 + 250 : 800 * 2 ** attempt);
 }
 
 export async function geminiRead(stripped: string, ctx: ClassifierContext): Promise<Reading | null> {
