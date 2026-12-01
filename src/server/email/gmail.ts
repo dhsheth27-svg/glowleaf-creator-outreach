@@ -44,6 +44,8 @@ export async function gmailAccount() {
   if (!gmailConfigured()) return null;
   const db = await getDb();
   const [row] = await db.select().from(mailAccounts).where(eq(mailAccounts.id, ID));
+  // If the allowed address was changed after connecting, the old account is no longer used (reconnect needed).
+  if (row && env.GOOGLE_ALLOWED_EMAIL && row.email !== env.GOOGLE_ALLOWED_EMAIL.toLowerCase()) return null;
   return row ?? null;
 }
 

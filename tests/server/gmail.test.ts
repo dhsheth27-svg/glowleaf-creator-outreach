@@ -101,6 +101,16 @@ describe("connecting Gmail with OAuth", () => {
     expect(await gmailStatus()).toMatchObject({ connected: true, email: "de•••@gmail.com" });
   });
 
+  it("stops using a connected account once GOOGLE_ALLOWED_EMAIL points elsewhere (email goes back to simulated)", async () => {
+    await connect();
+    await db.update(mailAccounts).set({ email: "old.school@pg27.example.edu" });
+    expect(await gmailStatus()).toMatchObject({ connected: false });
+    await start(["riya.kapoor@gmail.com"]);
+    expect(sent).toEqual([]);
+    const [invite] = await db.select().from(messages).where(eq(messages.kind, "INVITE"));
+    expect(invite.status).toBe("SIMULATED");
+  });
+
   it("refuses a different Google account and missing Gmail permissions", async () => {
     vi.stubGlobal("fetch", vi.fn((u: RequestInfo | URL, i?: RequestInit) => fakeGoogle(String(u).includes("/profile") ? `${u}?as=someone.else@gmail.com` : u, i)));
     expect(await connectWithCode("c", "https://glowleaf.test")).toMatchObject({ ok: false, message: expect.stringContaining("isn't the one allowed") });
