@@ -183,7 +183,7 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
         ))}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
         <Card title="Where this run stands" className="lg:col-span-2">
           <SegmentedBar segments={STATUS_ORDER.map((k: Status) => ({ key: k, label: STATUS_STYLE[k].label, value: status.counts[k], color: STATUS_STYLE[k].color }))} height={22} />
           <div className="mt-5 grid grid-cols-2 gap-3">
@@ -205,15 +205,15 @@ export function RunBoard({ runId, initial, simulation }: { runId: string; initia
         </Card>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
         <div className="lg:col-span-2"><BudgetGuardrail status={status} /></div>
         <div className="lg:col-span-3"><InsightsPanel status={status} /></div>
       </div>
 
       <CampaignTimeline status={status} events={events} onPick={setOpen} />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <Card
             title={<>Invitations {status.counts.IN_PROGRESS > 0 && <span className="ml-2 text-sm font-normal text-muted">{status.counts.IN_PROGRESS} still being chased</span>}</>}
             actions={filter !== "ALL" ? <button className={btn.small} onClick={() => setFilter("ALL")}>Show all</button> : undefined}

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { subjectIsValid } from "@/core/email/subjects";
 import { markInviteSent } from "@/core/engine/timers";
 import { sleep, realNow } from "../clock";
@@ -70,7 +70,7 @@ async function guard(q: Q, m: Message): Promise<{ status: "BLOCKED" | "SUPPRESSE
 }
 
 /** Claim a batch of queued messages so concurrent dispatchers never send the same row twice. */
-async function claim(limit: number, runId?: string): Promise<Message[]> {
+async function claim(limit: number, runId?: string, skip: string[] = []): Promise<Message[]> {
   const db = await getDb();
   const stale = new Date(realNow() - 2 * 60_000);
   // Rows stuck in SENDING (a function that died mid-send) go back to the queue. Judged by when they were claimed —
@@ -80,7 +80,7 @@ async function claim(limit: number, runId?: string): Promise<Message[]> {
     or(lt(messages.claimedAt, stale), and(isNull(messages.claimedAt), lt(messages.createdAt, stale)))));
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(messages)
-      .where(and(eq(messages.status, "QUEUED"), runId ? eq(messages.runId, runId) : undefined))
+      .where(and(eq(messages.status, "QUEUED"), runId ? eq(messages.runId, runId) : undefined, skip.length ? notInArray(messages.id, skip) : undefined))
       .orderBy(asc(messages.createdAt), asc(messages.id))
       .limit(limit)
       .for("update", { skipLocked: true });
@@ -101,10 +101,14 @@ export async function dispatchOutbox(opts: { runId?: string; limit?: number } = 
   const limit = opts.limit ?? 100;
   // Small chunks for real email: whatever isn't claimed stays QUEUED for the next tick instead of sitting in SENDING.
   const chunk = transport.name === "console" ? limit : CHUNK;
+  // A message tried in this pass (e.g. a temporary Gmail error sent it back to QUEUED) waits for the next pass,
+  // instead of burning all its attempts within a second.
+  const tried: string[] = [];
   for (let done = 0; done < limit && Date.now() - started < SEND_BUDGET_MS;) {
-    const batch = await claim(Math.min(chunk, limit - done), opts.runId);
+    const batch = await claim(Math.min(chunk, limit - done), opts.runId, tried);
     if (!batch.length) break;
     done += batch.length;
+    tried.push(...batch.map((m) => m.id));
     await sendBatch(batch, transport, stats);
   }
   return stats;
@@ -139,7 +143,7 @@ async function sendBatch(batch: Message[], transport: Awaited<ReturnType<typeof 
       const via = isTestAddress(m.to) ? consoleTransport : transport;
       real = via !== consoleTransport;
       // A retry of a row that was already claimed once: the first attempt may have gone out before the function died.
-      const earlier = m.attempts > 0 && via.findSent ? await via.findSent(out).catch(() => null) : null;
+      const earlier = m.attempts > 0 && via.findSent ? await via.findSent(out) : null; // an error retries later, never resends blind
       if (earlier) log.info("found earlier send; not sending again", { messageId: m.id, kind: m.kind });
       const res = earlier ?? (await via.send(out));
       const sentAt = new Date(realNow());

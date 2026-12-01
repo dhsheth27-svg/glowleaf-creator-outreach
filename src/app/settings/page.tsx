@@ -27,7 +27,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       {notice && (
         <p role="status" className={`rounded-2xl border px-4 py-3 text-sm ${notice.tone === "good" ? "border-[var(--st-confirmed)] text-[var(--st-confirmed)]" : "border-[var(--st-declined)] text-[var(--st-declined)]"}`}>{notice.text}</p>
       )}
-      <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.3fr_1fr]">
         <Card title="Gmail connection" hover={false}>
           <div className="flex flex-wrap items-center gap-3">
             <span className="relative flex h-3 w-3">

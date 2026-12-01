@@ -125,7 +125,7 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
 
       {simulation && (
         <Card hover={false} title={<span id="demo" className="scroll-mt-28">Try it in one click</span>} actions={<span className="text-xs text-muted">Uses example.com addresses and the simulator; nobody real is emailed</span>}>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <button type="button" disabled={Boolean(busy)} onClick={() => demo("brief")} className="lift tilt group rounded-3xl border border-border bg-surface-2 p-5 text-left disabled:opacity-50">
               <div className="flex items-center justify-between font-medium">The brief&apos;s example <span aria-hidden className="transition group-hover:translate-x-1">→</span></div>
               <div className="mt-1 text-sm text-muted">4 creators: a 12k ask, a decline, silence and an exclusivity question.</div>

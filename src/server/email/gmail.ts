@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, notInArray } from "drizzle-orm";
 import { realNow } from "../clock";
 import { getDb } from "../db/client";
-import { inboundEmails, mailAccounts, messages, runCreators, runs } from "../db/schema";
+import { inboundEmails, invitations, mailAccounts, messages, runCreators } from "../db/schema";
 import { env } from "../env";
 import { log } from "../log";
 import { SendError, type EmailTransport, type OutgoingEmail } from "./transport";
@@ -187,9 +187,12 @@ export const gmailTransport: EmailTransport = {
   async findSent(msg) {
     const tag = msg.headers["X-Glowleaf-Message"];
     if (!tag) return null;
+    // Any error here must stop the retry (throw), never read as "not sent": that would risk a second copy.
     const list = await api(`/messages?maxResults=20&q=${encodeURIComponent(`in:sent to:${clean(msg.to)} newer_than:2d`)}`);
+    if (!list.ok) throw new SendError(`Couldn't check Sent before retrying (Gmail ${list.status})`, true);
     for (const c of ((list.json.messages ?? []) as { id: string; threadId: string }[])) {
       const meta = await api(`/messages/${c.id}?format=metadata&metadataHeaders=X-Glowleaf-Message&metadataHeaders=Message-ID`);
+      if (!meta.ok) throw new SendError(`Couldn't check Sent before retrying (Gmail ${meta.status})`, true);
       const hs = ((meta.json.payload as Part)?.headers ?? []);
       if (hs.find((h) => h.name.toLowerCase() === "x-glowleaf-message")?.value === tag) {
         return { providerId: `gmail:${c.id}`, threadId: c.threadId, rfcMessageId: hs.find((h) => h.name.toLowerCase() === "message-id")?.value ?? msg.headers["Message-ID"], simulated: false };
@@ -203,7 +206,18 @@ export const gmailTransport: EmailTransport = {
 type Part = { mimeType?: string; filename?: string; headers?: { name: string; value: string }[]; body?: { data?: string; size?: number; attachmentId?: string }; parts?: Part[] };
 type GmailMessage = { id: string; threadId: string; payload?: Part; internalDate?: string };
 
-const decode = (data?: string) => (data ? Buffer.from(data, "base64url").toString("utf8") : "");
+/** Gmail gives each part's bytes; decode them in the part's own charset (ISO-8859-1, Windows-1252…), UTF-8 by default. */
+function decode(p?: Part): string {
+  if (!p?.body?.data) return "";
+  const bytes = Buffer.from(p.body.data, "base64url");
+  const ct = (p.headers ?? []).find((h) => h.name.toLowerCase() === "content-type")?.value ?? "";
+  const charset = ct.match(/charset="?([^";\s]+)"?/i)?.[1] ?? "utf-8";
+  try {
+    return new TextDecoder(charset).decode(bytes);
+  } catch {
+    return bytes.toString("utf8");
+  }
+}
 function walk(p: Part | undefined, out: Part[] = []): Part[] {
   if (!p) return out;
   out.push(p);
@@ -217,8 +231,8 @@ export function parseGmailMessage(m: GmailMessage) {
   for (const h of m.payload?.headers ?? []) headers[h.name] = h.value;
   const get = (n: string) => Object.entries(headers).find(([k]) => k.toLowerCase() === n)?.[1] ?? "";
   const parts = walk(m.payload);
-  const text = parts.find((p) => p.mimeType === "text/plain" && !p.filename)?.body?.data;
-  const html = parts.find((p) => p.mimeType === "text/html" && !p.filename)?.body?.data;
+  const text = parts.find((p) => p.mimeType === "text/plain" && !p.filename);
+  const html = parts.find((p) => p.mimeType === "text/html" && !p.filename);
   const list = (v: string) => v.split(",").map((s) => s.trim()).filter(Boolean);
   return {
     providerEmailId: `gmail:${m.id}`,
@@ -232,11 +246,18 @@ export function parseGmailMessage(m: GmailMessage) {
 
 const addr = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim().toLowerCase();
 const POLL_EVERY_MS = 20_000;
+const LOOK_BACK_MS = 3 * 86_400_000;
+const RETRY_UNPROCESSED_MS = 3 * 60_000;
+const MANAGER_KINDS = ["ESCALATION_MANAGER", "SUMMARY", "VALIDATION_ERROR"];
+// Inbox messages already judged not ours, so later polls don't fetch their headers again (per server instance).
+const notOurs = new Set<string>();
 
 /**
  * Reads new replies from the connected inbox and hands each to the reply pipeline. Throttled through the database
- * (every 20 s across all instances). Only messages in threads the app started, or from a creator on a roster from the
- * last 3 days, are opened; everything else is skipped without being downloaded.
+ * (every 20 s across all instances). Privacy (the site is public, and anyone can upload a roster): a message is opened
+ * only if it is in a thread the app started with a creator, or it comes from a creator the app really emailed AND its
+ * subject carries that creator's own [INV-…] tag. A verification code from a sender someone put on a roster never
+ * qualifies. Nothing else is downloaded or stored.
  */
 export async function pollGmail(opts: { force?: boolean } = {}): Promise<{ checked: number; processed: number } | null> {
   const a = await gmailAccount().catch(() => null);
@@ -245,7 +266,8 @@ export async function pollGmail(opts: { force?: boolean } = {}): Promise<{ check
   const db = await getDb();
   await db.update(mailAccounts).set({ lastPollAt: new Date(realNow()) }).where(eq(mailAccounts.id, ID));
 
-  const since = Math.max(a.connectedAt.getTime() - 60_000, realNow() - 3 * 86_400_000);
+  // Fixed look-back (not "since connected"), so replies that arrived while Gmail was disconnected are still read.
+  const since = realNow() - LOOK_BACK_MS;
   let list: Awaited<ReturnType<typeof api>>;
   try {
     list = await api(`/messages?maxResults=50&q=${encodeURIComponent(`in:inbox -from:me after:${Math.floor(since / 1000)}`)}`);
@@ -258,18 +280,29 @@ export async function pollGmail(opts: { force?: boolean } = {}): Promise<{ check
     return null;
   }
   // shortcut: first page (50 newest) per poll; polling every 20 s keeps up with any realistic reply volume.
-  const found = ((list.json.messages ?? []) as { id: string; threadId: string }[]);
+  const found = ((list.json.messages ?? []) as { id: string; threadId: string }[]).filter((m) => !notOurs.has(m.id));
   if (!found.length) return { checked: 0, processed: 0 };
 
-  const seen = new Set((await db.select({ id: inboundEmails.providerEmailId }).from(inboundEmails)
-    .where(inArray(inboundEmails.providerEmailId, found.map((m) => `gmail:${m.id}`)))).map((r) => r.id));
-  const fresh = found.filter((m) => !seen.has(`gmail:${m.id}`));
+  // Already handled -> skip. Stored but never finished (the function died mid-way) -> retry once it's clearly stale;
+  // the decision and "processed" are saved in one transaction, so an unprocessed row changed nothing.
+  const prior = await db.select({ id: inboundEmails.id, pid: inboundEmails.providerEmailId, done: inboundEmails.processedAt, at: inboundEmails.receivedAt })
+    .from(inboundEmails).where(inArray(inboundEmails.providerEmailId, found.map((m) => `gmail:${m.id}`)));
+  const skip = new Set<string>();
+  for (const r of prior) {
+    if (r.done || realNow() - r.at.getTime() < RETRY_UNPROCESSED_MS) skip.add(r.pid!);
+    else await db.delete(inboundEmails).where(and(eq(inboundEmails.id, r.id), isNull(inboundEmails.processedAt)));
+  }
+  const fresh = found.filter((m) => !skip.has(`gmail:${m.id}`));
   if (!fresh.length) return { checked: found.length, processed: 0 };
 
+  // Threads the app started with a creator (manager threads don't count: her replies aren't creator replies).
   const ourThreads = new Set((await db.select({ t: messages.providerThreadId }).from(messages)
-    .where(and(isNotNull(messages.providerThreadId), inArray(messages.providerThreadId, fresh.map((m) => m.threadId))))).map((r) => r.t));
-  const creatorEmails = new Set((await db.select({ e: runCreators.emailNorm }).from(runCreators).innerJoin(runs, eq(runs.id, runCreators.runId))
-    .where(gte(runs.startedAt, new Date(realNow() - 3 * 86_400_000)))).map((r) => r.e));
+    .where(and(inArray(messages.providerThreadId, fresh.map((m) => m.threadId)), eq(messages.status, "SENT"), notInArray(messages.kind, MANAGER_KINDS)))).map((r) => r.t));
+  // Creator + invite pairs the app really emailed recently: "sender|inv-001".
+  const emailed = new Set((await db.select({ e: runCreators.emailNorm, inv: invitations.inviteId }).from(messages)
+    .innerJoin(invitations, eq(invitations.id, messages.invitationId)).innerJoin(runCreators, eq(runCreators.id, invitations.creatorRef))
+    .where(and(eq(messages.status, "SENT"), notInArray(messages.kind, MANAGER_KINDS), gte(messages.createdAt, new Date(since)))))
+    .map((r) => `${r.e}|${r.inv.toLowerCase()}`));
 
   const { processInbound } = await import("../runs/processInbound");
   let processed = 0;
@@ -277,11 +310,19 @@ export async function pollGmail(opts: { force?: boolean } = {}): Promise<{ check
     try {
       let relevant = ourThreads.has(m.threadId);
       if (!relevant) {
-        const meta = await api(`/messages/${m.id}?format=metadata&metadataHeaders=From`);
-        const from = ((meta.json.payload as Part)?.headers ?? []).find((h) => h.name.toLowerCase() === "from")?.value ?? "";
-        relevant = creatorEmails.has(addr(from));
+        const meta = await api(`/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`);
+        if (!meta.ok) continue;
+        const hs = ((meta.json.payload as Part)?.headers ?? []);
+        const from = addr(hs.find((h) => h.name.toLowerCase() === "from")?.value ?? "");
+        const subject = hs.find((h) => h.name.toLowerCase() === "subject")?.value ?? "";
+        const tags = [...subject.matchAll(/\[([^\]\r\n]{1,40})\]/g)].map((x) => x[1].trim().toLowerCase());
+        relevant = tags.some((t) => emailed.has(`${from}|${t}`));
       }
-      if (!relevant) continue; // not ours: never downloaded or stored
+      if (!relevant) { // not ours: never downloaded or stored
+        if (notOurs.size > 5000) notOurs.clear();
+        notOurs.add(m.id);
+        continue;
+      }
       const full = await api(`/messages/${m.id}?format=full`);
       if (!full.ok) continue;
       await processInbound({ source: "gmail", ...parseGmailMessage(full.json as unknown as GmailMessage) });

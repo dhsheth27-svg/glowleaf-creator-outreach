@@ -24,7 +24,7 @@ export function PortfolioDashboard({ s }: { s: PortfolioStats }) {
         ].map((el, i) => <Reveal key={i} delay={i * 70}>{el}</Reveal>)}
       </div>
 
-      <Reveal className="grid gap-5 lg:grid-cols-5">
+      <Reveal className="grid grid-cols-1 gap-5 lg:grid-cols-5">
         <Card title="Where every invitation ended" className="lg:col-span-3">
           <SegmentedBar segments={segments} height={22} />
           <TableView head={["Status", "Invitations"]} rows={segments.map((x) => [x.label, x.value])} />
@@ -45,7 +45,7 @@ export function PortfolioDashboard({ s }: { s: PortfolioStats }) {
         </Card>
       </Reveal>
 
-      <Reveal className="grid gap-5 lg:grid-cols-5">
+      <Reveal className="grid grid-cols-1 gap-5 lg:grid-cols-5">
         <Card title="Runs, last 14 days" className="lg:col-span-3">
           <div className="pl-6">
             <ColumnChart points={s.runsPerDay.map((d) => ({ label: d.label, value: d.value }))} unit=" runs" />

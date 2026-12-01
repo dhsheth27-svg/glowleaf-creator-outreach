@@ -24,6 +24,8 @@ let sent: Sent[];
 let inbox: { id: string; threadId: string; from: string; subject: string; text: string; inReplyTo?: string }[];
 let fullFetches: string[];
 let tokenGrant: "ok" | "missing_scope" | "invalid_grant";
+let lastInboxQuery = "";
+let sentSearchFails = false;
 let n: number;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -50,6 +52,8 @@ function fakeGoogle(input: RequestInfo | URL, init?: RequestInit): Promise<Respo
     return Promise.resolve(json({ id, threadId: s.threadId, labelIds: ["SENT"] }));
   }
   const q = url.searchParams.get("q") ?? "";
+  if (path === "/messages" && method === "GET" && q.includes("in:sent") && sentSearchFails) return Promise.resolve(json({ error: { message: "backend" } }, 503));
+  if (path === "/messages" && method === "GET" && q.includes("in:inbox")) lastInboxQuery = q;
   if (path === "/messages" && method === "GET" && q.includes("in:sent")) {
     const to = q.match(/to:(\S+)/)?.[1] ?? "";
     return Promise.resolve(json({ messages: sent.filter((s) => s.mime.includes(`To: ${to}`)).map(({ id, threadId }) => ({ id, threadId })) }));
@@ -71,7 +75,7 @@ function fakeGoogle(input: RequestInfo | URL, init?: RequestInit): Promise<Respo
       return Promise.resolve(json({ id: r.id, threadId: r.threadId, payload: { mimeType: "multipart/alternative", headers, parts: [
         { mimeType: "text/plain", body: { data: b64url(r.text) } }, { mimeType: "text/html", body: { data: b64url(`<p>${r.text}</p>`) } }] } }));
     }
-    return Promise.resolve(json({ id: r.id, threadId: r.threadId, payload: { headers: headers.filter((h) => h.name === "From") } }));
+    return Promise.resolve(json({ id: r.id, threadId: r.threadId, payload: { headers: headers.filter((h) => h.name === "From" || h.name === "Subject") } }));
   }
   return Promise.resolve(json({ error: { message: `unexpected ${method} ${url.href}` } }, 500));
 }
@@ -80,7 +84,7 @@ let db: DB;
 beforeEach(async () => {
   db = await freshDb();
   setTransportForTests(null); // EMAIL_TRANSPORT=auto: Gmail once connected
-  sent = []; inbox = []; fullFetches = []; tokenGrant = "ok"; n = 0;
+  sent = []; inbox = []; fullFetches = []; tokenGrant = "ok"; n = 0; lastInboxQuery = ""; sentSearchFails = false;
   vi.stubGlobal("fetch", vi.fn(fakeGoogle));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -89,8 +93,8 @@ const connect = async () => {
   const r = await connectWithCode("code-123", "https://glowleaf.test");
   expect(r).toEqual({ ok: true, email: "devansh.test@gmail.com" });
 };
-const start = async (emails: string[]) => {
-  const r = await createRun(roster(emails.length, { email: (i) => emails[i - 1] }), "real.xlsx");
+const start = async (emails: string[], manager?: string) => {
+  const r = await createRun(roster(emails.length, { email: (i) => emails[i - 1], ...(manager ? { manager: () => manager } : {}) }), "real.xlsx");
   if (r.kind !== "created") throw new Error(JSON.stringify(r.body).slice(0, 300));
   await tickRun(r.runId);
   return r.runId;
@@ -296,5 +300,68 @@ describe("speed with Gmail connected", () => {
     expect(sent).toEqual([]);
     expect(Date.now() - t0).toBeLessThan(20_000); // 120 x 0.5 s pacing would be 60 s
   }, 60_000);
+});
+
+describe("independent review findings (inbox privacy and robustness)", () => {
+  it("a roster can't be used to read other mail: a Google verification code from a 'creator' sender is never downloaded", async () => {
+    await connect();
+    await start(["no-reply@accounts.google.com"]);
+    inbox.push({ id: "v1", threadId: "google-own-thread", from: "Google <no-reply@accounts.google.com>", subject: "Your Google verification code", text: "482913" });
+    expect(await pollGmail({ force: true })).toMatchObject({ processed: 0 });
+    expect(fullFetches).toEqual([]);
+    expect(await db.select().from(inboundEmails)).toEqual([]);
+  });
+
+  it("replies are read even if they arrived while Gmail was disconnected (look-back isn't 'since connected')", async () => {
+    await connect();
+    await pollGmail({ force: true });
+    const after = Number(lastInboxQuery.match(/after:(\d+)/)?.[1]) * 1000;
+    const [acct] = await db.select().from(mailAccounts);
+    expect(after).toBeLessThan(acct.connectedAt.getTime() - 2 * 86_400_000);
+  });
+
+  it("a reply whose processing died half-way is processed on a later poll", async () => {
+    await connect();
+    const runId = await start(["riya.kapoor@gmail.com"]);
+    reply(1, "riya.kapoor@gmail.com", "Yes, count me in!");
+    await db.insert(inboundEmails).values({ providerEmailId: "gmail:r1", source: "gmail", fromEmail: "riya.kapoor@gmail.com", receivedAt: new Date(Date.UTC(2026, 10, 29, 4, 0)) });
+    await pollGmail({ force: true });
+    const [inv] = await db.select().from(invitations).where(eq(invitations.runId, runId));
+    expect(inv.finalStatus).toBe("CONFIRMED");
+    expect(await db.select().from(inboundEmails)).toHaveLength(1);
+  });
+
+  it("the manager's reply to an ESCALATION email is not read as the creator's reply", async () => {
+    await connect();
+    const runId = await start(["riya.kapoor@gmail.com"], "boss@gmail.com");
+    reply(1, "riya.kapoor@gmail.com", "Would you need category exclusivity?");
+    await pollGmail({ force: true });
+    const esc = sent.find((s) => s.mime.includes("Subject: ESCALATION [INV-001]"))!;
+    expect(esc).toBeDefined();
+    inbox.push({ id: "m1", threadId: esc.threadId, from: "boss@gmail.com", subject: "Re: ESCALATION [INV-001]", text: "private: offer 15k max" });
+    await pollGmail({ force: true });
+    expect(fullFetches).not.toContain("m1");
+    const rows = await db.select().from(inboundEmails);
+    expect(rows.map((r) => r.providerEmailId)).toEqual(["gmail:r1"]);
+    const [inv] = await db.select().from(invitations).where(eq(invitations.runId, runId));
+    expect(inv.finalStatus).toBe("ESCALATED");
+  });
+
+  it("if Gmail errors while checking Sent before a retry, the email is not sent again blind", async () => {
+    await connect();
+    await start(["riya.kapoor@gmail.com"]);
+    await db.update(messages).set({ status: "SENDING", claimedAt: new Date(Date.UTC(2026, 10, 29, 4, 0)) }).where(eq(messages.kind, "INVITE"));
+    sentSearchFails = true;
+    await dispatchOutbox();
+    expect(sent).toHaveLength(1);
+    const [invite] = await db.select().from(messages).where(eq(messages.kind, "INVITE"));
+    expect(invite.status).toBe("QUEUED");
+  });
+
+  it("reads replies written in other text encodings (ISO-8859-1) correctly", () => {
+    const p = parseGmailMessage({ id: "1", threadId: "t", payload: { mimeType: "text/plain", headers: [{ name: "Content-Type", value: 'text/plain; charset="ISO-8859-1"' }],
+      body: { data: Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x20, 0x31, 0x32, 0x6b]).toString("base64url") } } });
+    expect(p.text).toBe("café 12k");
+  });
 });
 

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { Q } from "../db/client";
 import { invitations, messages, runCreators, runs } from "../db/schema";
 
@@ -6,6 +6,9 @@ import { invitations, messages, runCreators, runs } from "../db/schema";
 
 export type RouteMethod = "gmail_thread" | "reply_token" | "in_reply_to" | "subject_and_sender" | "sender_only" | "unrouted";
 export type Route = { invitationId: string | null; method: RouteMethod; senderMatchesCreator: boolean | null };
+
+// The manager's reply to an escalation or summary is hers, not the creator's: never route by those threads.
+const MANAGER_KINDS = ["ESCALATION_MANAGER", "SUMMARY", "VALIDATION_ERROR"];
 
 const addr = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim().toLowerCase();
 
@@ -23,7 +26,7 @@ export async function routeInbound(q: Q, m: {
   const thread = header("x-gmail-thread-id");
   if (thread) {
     const [msg] = await q.select({ inv: messages.invitationId }).from(messages)
-      .where(and(eq(messages.providerThreadId, thread), sql`${messages.invitationId} IS NOT NULL`)).orderBy(desc(messages.createdAt)).limit(1);
+      .where(and(eq(messages.providerThreadId, thread), sql`${messages.invitationId} IS NOT NULL`, notInArray(messages.kind, MANAGER_KINDS))).orderBy(desc(messages.createdAt)).limit(1);
     if (msg?.inv) return { invitationId: msg.inv, method: "gmail_thread", senderMatchesCreator: await senderOf(msg.inv) };
   }
 
@@ -40,7 +43,7 @@ export async function routeInbound(q: Q, m: {
   const ids = `${header("in-reply-to")} ${header("references")}`.match(/<[^>]+>/g) ?? [];
   if (ids.length) {
     const [msg] = await q.select({ inv: messages.invitationId }).from(messages)
-      .where(and(inArray(messages.rfcMessageId, ids), sql`${messages.invitationId} IS NOT NULL`)).orderBy(desc(messages.createdAt)).limit(1);
+      .where(and(inArray(messages.rfcMessageId, ids), sql`${messages.invitationId} IS NOT NULL`, notInArray(messages.kind, MANAGER_KINDS))).orderBy(desc(messages.createdAt)).limit(1);
     if (msg?.inv) return { invitationId: msg.inv, method: "in_reply_to", senderMatchesCreator: await senderOf(msg.inv) };
   }
 

@@ -49,7 +49,7 @@ export default async function Home() {
 
       <section>
         <SectionHead eyebrow="How it works" title="Four steps, one email back" />
-        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map(([title, text], i) => (
             <Reveal as="li" key={title} delay={i * 110}>
               <div className="lift tilt group h-full rounded-3xl border border-border bg-surface p-6">

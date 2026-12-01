@@ -49,9 +49,9 @@ export function CreatorsTable({ rows }: { rows: CreatorRow[] }) {
         </select>
       </div>
       {!shown.length ? <p className="py-8 text-center text-sm text-muted">No creators match.</p> : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((r, i) => (
-            <Reveal as="li" key={r.email} delay={Math.min(i, 8) * 40}>
+            <Reveal as="li" key={r.email} className="min-w-0" delay={Math.min(i, 8) * 40}>
               <div className="lift tilt h-full rounded-3xl border border-border bg-surface-2 p-5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
