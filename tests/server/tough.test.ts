@@ -231,7 +231,9 @@ describe("tough negotiations", () => {
   });
 
   it("opt-out in many phrasings, including mixed with a fee and in Hinglish; zero emails afterwards", async () => {
-    const texts = ["Please stop emailing me.", "Remove me from your mailing list", "Stop emailing me. For 30k I might reconsider.", "unsubscribe", "mujhe email mat karo please", "Do not contact me again.", "STOP", "I don't want to receive these emails", "opt me out"];
+    const texts = ["Please stop emailing me.", "Remove me from your mailing list", "Stop emailing me. For 30k I might reconsider.", "unsubscribe", "mujhe email mat karo please", "Do not contact me again.", "STOP", "I don't want to receive these emails", "opt me out",
+      "Please stop.", "pls stop", "Please don't mail me again", "dont mail me", "Kindly remove my email from your list", "Stop spamming me",
+      "Please don't reach out again", "I do not wish to receive further emails", "no more mails pls", "Please do not e mail me", "मुझे ईमेल मत भेजो"];
     const runId = await start(roster(texts.length));
     for (const [k, t] of texts.entries()) await reply(runId, `INV-00${k + 1}`, t);
     await runToCompletion(runId);
@@ -245,6 +247,13 @@ describe("tough negotiations", () => {
     await runToCompletion(runId);
     const { invs } = await brief(runId);
     expect(invs[0].reasonCode).not.toMatch(/OPT_OUT/);
+  });
+
+  it("'stop sending reminders, I'll reply Friday' is not an opt-out", async () => {
+    const runId = await start(roster(1));
+    await reply(runId, "INV-001", "Stop sending reminders, I'll reply by Friday");
+    const [inv] = await db.select().from(invitations).where(eq(invitations.runId, runId));
+    expect(inv.reasonCode ?? "").not.toMatch(/OPT_OUT/);
   });
 
   it("'not now, keep me in mind' and 'busy this month' are declines, not opt-outs", async () => {
@@ -395,6 +404,22 @@ describe("extreme: word traps the brief's rules could trip on", () => {
     ["12k no less", "CONFIRMED", 12000],
     ["No less than 12k", "IN_PROGRESS", /WAIT_LOCK_IN/],
     ["bhai 12k se kam nahi hoga", "IN_PROGRESS", /WAIT_LOCK_IN/],
+    ["Not a rupee less than 12k", "IN_PROGRESS", /WAIT_LOCK_IN/],
+    // Found by independent review: friendly openers and questions are not a yes.
+    ...["No problem, what are the deliverables?", "No worries, let me know the details?", "Not bad, but can you do better?",
+      "Can't wait to hear more! When is the deadline?", "Why not? What's the product?", "Okay, what are the deliverables?",
+    ].map((t): [string, string, RegExp] => [t, "IN_PROGRESS", /WAIT_/]),
+    ["No worries, I'll pass this time", "DECLINED", /DECLINED_BY_CREATOR/],
+    ["No problem, I'm not interested", "DECLINED", /DECLINED_BY_CREATOR/],
+    // More ways of turning a fee down.
+    ...["10k is a bit low for me", "10k is to low", "10k is less", "10k is on the lower side", "10k is way below my rate", "10k is insufficient",
+      "10k thoda kam hai yaar", "10k bahut kam hai", "Honestly 10k undervalues my work",
+    ].map((t): [string, string, RegExp] => [t, "(IN_PROGRESS|DECLINED)", /WAIT_CLARIFICATION|DECLINED_BY_CREATOR/]),
+    // "Don't send/contact X" that is not about emailing me is not an opt-out.
+    ["Yes 10k works! Don't send the product until next week though.", "CONFIRMED", 10000],
+    ["Deal at 10k. Don't contact my manager, deal with me directly", "CONFIRMED", 10000],
+    ["Done at 10k. Don't message me on Instagram, email is better", "CONFIRMED", 10000],
+    ["Haan done 10k, abhi product mat bhejo", "CONFIRMED", 10000],
     ["12k or more", "IN_PROGRESS", /WAIT_LOCK_IN/],
     ["bhai 20k se kam nahi hoga", "IN_PROGRESS", /WAIT_COUNTER/],
     ["Happy to do 1 Reel and 2 Stories as listed, 11k", "CONFIRMED", 11000],

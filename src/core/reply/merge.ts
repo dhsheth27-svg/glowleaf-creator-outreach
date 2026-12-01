@@ -61,9 +61,10 @@ export function merge(args: {
     optOut,
     alternateChannelOnly: base.alternateChannelOnly || rules.alternateChannelOnly,
     decline: confident ? base.decline : false,
-    // A plain, unhedged yes the rules are sure about still counts when the AI was unsure (e.g. "yesss count me innnn").
+    // A plain, unhedged yes the rules are sure about still counts when the AI was unsure or absent (e.g. "yesss count me
+    // innnn") — never over a confident AI reading that it is not a yes.
     // Never when a fee is named: "yes 12k" must not become a yes to the standard fee.
-    accept: !wordless && ((confident && base.accept) || (rules.accept && rules.confidence >= 0.9 && !rules.fee && !base.decline && !optOut)),
+    accept: !wordless && ((confident && base.accept) || (rules.accept && rules.confidence >= 0.9 && !rules.fee && !base.decline && !optOut && (!llm || !confident))),
     fee: confident ? fee : null,
     outOfScope: [...outOfScope.values()],
     questions: (base.questions.length ? base.questions : rules.questions).filter((q) => /\p{L}/u.test(q.text)),

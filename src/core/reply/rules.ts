@@ -3,11 +3,22 @@ import type { FeeReading, InvitationTerms, OutOfScopeType, QuestionTopic, Readin
 
 // SPEC §10.7: the rules-only reader. Used on its own when the LLM is unavailable, and always as a cross-check.
 
+// Each needs "stop emailing ME": "don't send the product yet", "don't contact my manager" and "stop sending reminders"
+// are not opt-outs (a false one silently ends the deal and every email).
+const MAIL = String.raw`(?:e-?\s?mail|mail|contact|message|msg|write to|reach out to)`;
 const OPT_OUT = [
-  /(?<!\b(?:don'?t|dont|do not|never|pls don'?t|please don'?t) )\bstop (?:e-?mailing|emailing|mailing|contacting|messaging|sending)\b/, /\b(?:don'?t|do not|dont|pls don'?t|please don'?t) (?:e-?mail|contact|message|send)\b/,
-  /\bremove me\b/, /\bunsubscribe\b/, /\bopt me out\b/, /\bopt(?:-| )?out of (?:these |your |all |the )?(?:e-?mails|emails|mails|messages|mailing|list)/, /^\W*(?:stop|opt[- ]?out)\W*$/,
-  /\b(?:don'?t|do not|dont) want (?:to (?:receive|get) )?(?:any |these |your |more |such )*(?:e-?mails|emails|mails|messages)\b/, /\btake me off\b/, /\bno more (?:e-?mails|emails|messages)\b/, /\bleave me alone\b/,
-  /\bmat bhejo\b/, /\bcontact mat karo\b/, /\be?-?mails? mat (?:karo|bhejo|kariye)\b/, /\bmujhe contact mat\b/, /मत भेजो/, /संपर्क मत/, /\bnever (?:e-?mail|contact) me\b/,
+  /(?<!\b(?:don'?t|dont|do not|never|pls don'?t|please don'?t) )\bstop (?:e-?mailing|emailing|mailing|contacting|messaging|spamming)\b/,
+  /(?<!\b(?:don'?t|dont|do not|never) )\bstop sending (?:me\b|(?:these |your |more |any )*(?:e-?mails|mails|messages))/,
+  new RegExp(String.raw`\b(?:don'?t|dont|do not|never|pls don'?t|please don'?t)\s+${MAIL}\s+(?:me|us)\b(?!\s+(?:on|at|via|through|about|for|regarding)\b)`),
+  new RegExp(String.raw`\b(?:don'?t|dont|do not)\s+(?:${MAIL}|reach out)(?:\s+(?:me|us))?(?:\s+(?:again|anymore|any more|further))?\s*(?:[,;.!]|$)`),
+  /\b(?:don'?t|dont|do not)\s+(?:send|forward)\s+(?:me\s+)?(?:any\s+)?(?:more\s+|further\s+)?(?:e-?mails|mails|messages)\b/,
+  /\b(?:don'?t|dont|do not)\s+reach out (?:to me )?(?:again|anymore)\b/,
+  /\bremove (?:me|my (?:e-?mail|email|name|address|id))\b/, /\bunsubscribe\b/, /\bopt me out\b/,
+  /\bopt(?:-| )?out of (?:these |your |all |the )?(?:e-?mails|emails|mails|messages|mailing|list)/, /^\W*(?:please |pls |plz |kindly )?(?:stop(?: it)?|opt[- ]?out)\W*$/,
+  /\b(?:don'?t|do not|dont) (?:want|wish) (?:to (?:receive|get) )?(?:any |these |your |more |such |further )*(?:e-?mails|emails|mails|messages)\b/,
+  /\bno (?:more|further) (?:e-?mails|emails|mails|messages)\b/, /\btake me off\b/, /\bleave me alone\b/, /\bspam(?:ming)? me\b/,
+  /\b(?:e-?mails?|mails?|messages?|msg)\s+mat\s+(?:karo|bhejo|kariye|bhejiye)\b/, /\bcontact mat karo\b/, /\bmujhe contact mat\b/,
+  /(?:ईमेल|मेल|मैसेज|संदेश)\s*मत\s*भेज/, /संपर्क मत/, /\bnever (?:e-?mail|contact) me\b/,
 ];
 const CHANNEL = /\b(?:whats\s?app|wa\.me|call me|phone me|ring me|text me|sms me|dm me|ping me|message me on|insta(?:gram)? dm|telegram|reach me on|contact me on)\b/;
 const DECLINE = [
@@ -51,11 +62,12 @@ const TOPIC: { topic: QuestionTopic; re: RegExp }[] = [
 ];
 const WH_START = /^(?:what|when|where|which|who|how)\b/;
 
-// Phrases whose "no/not/don't" is friendly ("no problem", "don't mind"): read them as "ok".
+// Phrases whose "no/not/don't" is friendly ("no problem", "don't mind"): read them as a neutral "np" — not a no,
+// and not a yes either ("No problem, what are the deliverables?" is a question).
 const neutral = (t: string) => t
-  .replace(/\b(?:no problem|no worries|not a problem|no issues?|not an issue|(?:do|would)n'?t mind|not bad|why not|can'?t wait)\b/g, "ok")
-  .replace(/\b(?:no|nothing) (?:extra|hidden|additional)(?: (?:charges?|costs?|fees?))?\b|\b(?:no|nothing|not a rupee|not a paisa) less\b(?!\s+than)/g, "ok");
-const REJECTED = /\b(?:not|no|never|won'?t|can'?t|cannot|don'?t|doesn'?t|isn'?t|wouldn'?t|nahi+n?|nai)\b|\btoo (?:low|less|little|small)\b|नहीं/;
+  .replace(/\b(?:no problem|no worries|not a problem|no issues?|not an issue|(?:do|would)n'?t mind|not bad|why not|can'?t wait)\b/g, "np")
+  .replace(/\b(?:no|nothing) (?:extra|hidden|additional)(?: (?:charges?|costs?|fees?))?\b|\b(?:no|nothing|not a rupee|not a paisa) less\b(?!\s+than)/g, "np");
+const REJECTED = /\b(?:not|no|never|won'?t|can'?t|cannot|don'?t|doesn'?t|isn'?t|wouldn'?t|nahi+n?|nai)\b|\b(?:low|lower side|less|little|insufficient|kam|below (?:my|our|the)|under my|short of|not enough|undervalu\w*|lowball\w*)\b|नहीं|कम/;
 /** The words around an amount up to the nearest clause break: "No, | 10k is not possible | , …". */
 function clauseAround(text: string, a: { index: number; raw: string }): string {
   const t = text.toLowerCase();
@@ -91,7 +103,7 @@ export function rulesRead(stripped: string, terms: InvitationTerms): Reading {
   const acceptHit = ACCEPT.some((re) => {
     const m = re.exec(lower);
     return m ? !NEGATION.test(lower.slice(0, m.index)) : false;
-  }) || OPENER_OK.test(lower);
+  }) || (OPENER_OK.test(lower) && !lower.includes("?")); // "Okay, what are the deliverables?" is a question, not a yes
 
   let fee: FeeReading | null = null;
   if (picked) {
