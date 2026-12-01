@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { pollGmail } from "../email/gmail";
 import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
 import { evaluateTimers } from "@/core/engine/timers";
 import { realNow } from "../clock";
@@ -60,6 +61,7 @@ export async function tickRun(runId: string): Promise<{ processed: number; compl
 
 /** Every running run, plus any queued mail without a run (validation emails). */
 export async function tickAll(): Promise<{ runs: number; processed: number }> {
+  await pollInbox();
   const db = await getDb();
   const running = await db.select({ id: runs.id }).from(runs).where(eq(runs.status, "RUNNING")).orderBy(asc(runs.startedAt)).limit(200);
   let processed = 0;
@@ -72,6 +74,15 @@ export async function tickAll(): Promise<{ runs: number; processed: number }> {
   }
   await dispatchOutbox();
   return { runs: running.length, processed };
+}
+
+/** New replies in the connected Gmail inbox go through the reply pipeline before timers run (throttled inside). */
+async function pollInbox() {
+  try {
+    await pollGmail();
+  } catch (err) {
+    log.warn("inbox poll failed", { err: String(err).slice(0, 200) });
+  }
 }
 
 let lastHeartbeat = 0;
@@ -107,5 +118,6 @@ export async function lazyTick(runId: string) {
   const [run] = await db.select({ last: runs.lastTickAt, status: runs.status }).from(runs).where(eq(runs.id, runId));
   if (!run || run.status === "COMPLETE") return;
   if (run.last && realNow() - run.last.getTime() < 15_000) return;
+  await pollInbox();
   await tickRun(runId);
 }

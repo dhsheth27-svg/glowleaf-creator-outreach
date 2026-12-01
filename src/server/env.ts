@@ -13,7 +13,12 @@ const oneOf = <const T extends readonly [string, ...string[]]>(values: T, d: T[n
 const schema = z.object({
   DATABASE_URL: str,
   APP_BASE_URL: str,
-  EMAIL_TRANSPORT: z.enum(["resend", "console"]).optional().catch(undefined),
+  EMAIL_TRANSPORT: z.enum(["auto", "gmail", "resend", "console"]).optional().catch(undefined),
+  // Gmail via Google OAuth (DECISIONS B23): the app sends from, and reads replies in, the connected account.
+  GOOGLE_CLIENT_ID: str,
+  GOOGLE_CLIENT_SECRET: str,
+  /** Only this Google account may be connected (the app has no login, so this stops anyone else taking over sending). */
+  GOOGLE_ALLOWED_EMAIL: str,
   RESEND_API_KEY: str,
   RESEND_WEBHOOK_SECRET: str,
   EMAIL_FROM: z.string().trim().min(1).catch("Glowleaf Partnerships <partnerships@example.com>"),
@@ -60,19 +65,20 @@ const schema = z.object({
   VERCEL_GIT_COMMIT_SHA: str,
 });
 
-export type Env = z.infer<typeof schema> & { EMAIL_TRANSPORT: "resend" | "console" };
+export type Env = z.infer<typeof schema> & { EMAIL_TRANSPORT: "auto" | "gmail" | "resend" | "console" };
 
 export function parseEnv(source: Record<string, string | undefined>) {
   const raw = schema.parse(source);
-  // Real email only when explicitly switched on: a Resend key without a verified domain can only reach the
-  // account owner, so defaulting to it would fail every invitation (DECISIONS B1).
-  const env: Env = { ...raw, EMAIL_TRANSPORT: raw.EMAIL_TRANSPORT ?? "console" };
+  // "auto": real email through Gmail once an account is connected, simulated until then. Resend only when explicitly
+  // chosen: a key without a verified domain can only reach the account owner (DECISIONS B1, B23).
+  const env: Env = { ...raw, EMAIL_TRANSPORT: raw.EMAIL_TRANSPORT ?? "auto" };
   const isProd = env.VERCEL_ENV === "production";
   const missing: string[] = [];
   if (!env.DATABASE_URL) missing.push("DATABASE_URL");
   if (isProd && !env.APP_BASE_URL) missing.push("APP_BASE_URL");
   if (isProd && !env.CRON_SECRET) missing.push("CRON_SECRET");
   if (env.EMAIL_TRANSPORT === "resend" && !env.RESEND_API_KEY) missing.push("RESEND_API_KEY");
+  if (env.EMAIL_TRANSPORT === "gmail" && !(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)) missing.push("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET");
   return { env, missing };
 }
 

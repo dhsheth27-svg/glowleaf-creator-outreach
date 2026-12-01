@@ -1,3 +1,4 @@
+import { gmailStatus } from "@/server/email/gmail";
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Outfit } from "next/font/google";
 import Link from "next/link";
@@ -62,7 +63,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 </span>
                 {b.repo && <a className="rounded-full border border-border bg-surface px-3 py-1 transition hover:bg-brand hover:text-background" href={b.repo}>GitHub</a>}
                 <a className="rounded-full border border-border bg-surface px-3 py-1 transition hover:bg-brand hover:text-background" href="/api/health">Health</a>
-                <span className="rounded-full border border-border bg-surface px-3 py-1">{b.emailTransport === "resend" ? "Live email" : "Simulated email"}</span>
+                <EmailChip mode={b.emailTransport} />
                 <span className="rounded-full border border-border bg-surface px-3 py-1">{env.GEMINI_API_KEY ? "AI reader on" : "Rules reader"}</span>
                 {b.missingEnv.length > 0 && <span className="rounded-full bg-warn-soft px-3 py-1 text-warn">Setup incomplete: {b.missingEnv.join(", ")}</span>}
               </div>
@@ -72,4 +73,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </body>
     </html>
   );
+}
+
+/** Footer: whether email is real (Gmail connected) or simulated; links to Settings. */
+async function EmailChip({ mode }: { mode: string }) {
+  const g = mode === "auto" || mode === "gmail" ? await gmailStatus() : null;
+  const label = mode === "resend" ? "Live email (Resend)" : g?.connected ? `Gmail: ${g.email}` : "Simulated email";
+  return <a className="rounded-full border border-border bg-surface px-3 py-1 transition hover:bg-brand hover:text-background" href="/settings">{label}</a>;
 }

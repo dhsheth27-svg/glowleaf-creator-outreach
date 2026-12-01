@@ -63,7 +63,7 @@ More in [ARCHITECTURE.md](ARCHITECTURE.md).
 | App | Next.js 16 (App Router) + TypeScript strict + Tailwind, on Vercel (Singapore region) |
 | Database | Neon Postgres (WebSocket pool for real transactions) + Drizzle ORM; PGlite in tests |
 | Excel | SheetJS from the official CDN |
-| Email | Resend (send, receive, bounce webhooks); a console transport simulates email |
+| Email | Gmail via Google OAuth (send + read replies), connected on /settings; simulated until connected; Resend also supported |
 | Reply reading | Rules + Google Gemini (JSON schema output, cross-checked by code); rules-only fallback (211/211 on the corpus) |
 | Scheduling | Heartbeat after every page view / health check + keyless `/api/cron/tick` for a free every-minute pinger + lazy tick on reads + daily Vercel cron |
 
@@ -83,6 +83,14 @@ npm run dev                  # http://localhost:3000
 | `npm run db:migrate` | Apply database migrations (runs automatically on Vercel builds) |
 
 Environment variables are listed with defaults in [.env.example](.env.example) and SPEC.md §5.
+
+## Real email through Gmail (OAuth)
+1. Google Cloud console: create a project, enable the **Gmail API**, set up the OAuth consent screen (External, add your
+   Gmail as a test user) and create an **OAuth client ID** (Web application) with the redirect URI
+   `https://<your-app>/api/auth/google/callback`.
+2. In Vercel, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_ALLOWED_EMAIL` (your Gmail address), then redeploy.
+3. Open `/settings` and click **Connect Gmail**. From then on invitations go out from that account and replies are read
+   from its inbox automatically (DECISIONS B23). Addresses at example.com stay simulated.
 
 ## Rubric checklist
 | Item | Status |

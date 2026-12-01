@@ -4,7 +4,7 @@ import { invitations, messages, runCreators, runs } from "../db/schema";
 
 // SPEC §10.3: which invitation does an inbound email belong to? Most specific proof first.
 
-export type RouteMethod = "reply_token" | "in_reply_to" | "subject_and_sender" | "sender_only" | "unrouted";
+export type RouteMethod = "gmail_thread" | "reply_token" | "in_reply_to" | "subject_and_sender" | "sender_only" | "unrouted";
 export type Route = { invitationId: string | null; method: RouteMethod; senderMatchesCreator: boolean | null };
 
 const addr = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim().toLowerCase();
@@ -18,6 +18,14 @@ export async function routeInbound(q: Q, m: {
     const [r] = await q.select({ e: runCreators.emailNorm }).from(invitations).innerJoin(runCreators, eq(runCreators.id, invitations.creatorRef)).where(eq(invitations.id, invitationId));
     return r?.e === sender;
   };
+
+  // 0. Gmail thread the app started (replies and Gmail's own bounce notices stay in it)
+  const thread = header("x-gmail-thread-id");
+  if (thread) {
+    const [msg] = await q.select({ inv: messages.invitationId }).from(messages)
+      .where(and(eq(messages.providerThreadId, thread), sql`${messages.invitationId} IS NOT NULL`)).orderBy(desc(messages.createdAt)).limit(1);
+    if (msg?.inv) return { invitationId: msg.inv, method: "gmail_thread", senderMatchesCreator: await senderOf(msg.inv) };
+  }
 
   // 1. reply+{token}@ address
   const addresses = [...m.to, ...m.cc, header("delivered-to"), header("x-original-to")].map(addr);

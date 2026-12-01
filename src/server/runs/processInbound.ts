@@ -22,7 +22,7 @@ import { applyDecision, loadInvitationForUpdate, recordEvent } from "./persist";
 // SPEC §10: one pipeline for real inbound email and the simulator.
 
 export type InboundInput = RawInbound & {
-  source: "resend" | "simulator";
+  source: "resend" | "simulator" | "gmail";
   providerEmailId?: string | null;
   rfcMessageId?: string | null;
   to: string[];

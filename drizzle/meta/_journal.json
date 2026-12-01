@@ -15,6 +15,13 @@
       "when": 1795984266250,
       "tag": "0001_escalation_decisions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796105477688,
+      "tag": "0002_gmail",
+      "breakpoints": true
     }
   ]
 }

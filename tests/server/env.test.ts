@@ -10,7 +10,7 @@ describe("parseEnv", () => {
     expect(env.ENGAGED_SILENCE_STATUS).toBe("DECLINED");
     expect(env.VALIDATION_ERROR_HTTP_STATUS).toBe(422);
     expect(env.SIMULATION_ENABLED).toBe(true);
-    expect(env.EMAIL_TRANSPORT).toBe("console");
+    expect(env.EMAIL_TRANSPORT).toBe("auto");
     expect(missing).toEqual(["DATABASE_URL"]);
   });
 
@@ -38,7 +38,7 @@ describe("parseEnv", () => {
 
   it("keeps email simulated until it is switched on explicitly, and flags prod-required values", () => {
     const { env, missing } = parseEnv({ RESEND_API_KEY: "re_x", VERCEL_ENV: "production", DATABASE_URL: "postgres://x" });
-    expect(env.EMAIL_TRANSPORT).toBe("console");
+    expect(env.EMAIL_TRANSPORT).toBe("auto");
     expect(missing).toEqual(["APP_BASE_URL", "CRON_SECRET"]);
     expect(parseEnv({ EMAIL_TRANSPORT: "resend" }).missing).toContain("RESEND_API_KEY");
   });

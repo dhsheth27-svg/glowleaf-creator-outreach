@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { subjectIsValid } from "@/core/email/subjects";
 import { markInviteSent } from "@/core/engine/timers";
 import { sleep, realNow } from "../clock";
@@ -91,7 +91,7 @@ export async function dispatchOutbox(opts: { runId?: string; limit?: number } = 
   const transport = await getTransport();
   const db = await getDb();
   const stats = { sent: 0, failed: 0, blocked: 0 };
-  const delay = transport.name === "resend" ? Math.ceil(1000 / Math.max(1, settings.sendRatePerSecond)) : 0;
+  const delay = transport.name !== "console" ? Math.ceil(1000 / Math.max(1, settings.sendRatePerSecond)) : 0;
   const batch = await claim(opts.limit ?? 100, opts.runId);
 
   for (const m of batch) {
@@ -108,13 +108,19 @@ export async function dispatchOutbox(opts: { runId?: string; limit?: number } = 
     }
     try {
       const headers: Record<string, string> = { "Message-ID": m.rfcMessageId ?? newMessageId(), "X-Glowleaf-Kind": m.kind };
-      if (m.inReplyTo) Object.assign(headers, { "In-Reply-To": m.inReplyTo, References: m.inReplyTo });
+      // Follow-ups to a creator continue the invitation's thread (Gmail needs the threadId plus In-Reply-To/References).
+      const prev = m.invitationId && !MANAGER_KINDS.has(m.kind) ? await lastInThread(m.invitationId, m.to) : null;
+      const inReplyTo = m.inReplyTo ?? prev?.rfcMessageId ?? null;
+      if (inReplyTo) Object.assign(headers, { "In-Reply-To": inReplyTo, References: inReplyTo });
       const res = await (isTestAddress(m.to) ? consoleTransport : transport).send({
         to: m.to, from: m.from, replyTo: m.replyTo, subject: m.subject, text: m.textBody,
-        html: m.kind === "SUMMARY" ? null : m.htmlBody || null, idempotencyKey: m.idempotencyKey, headers,
+        html: m.kind === "SUMMARY" ? null : m.htmlBody || null, idempotencyKey: m.idempotencyKey, headers, threadId: prev?.providerThreadId ?? undefined,
       });
       const sentAt = new Date(realNow());
-      await db.update(messages).set({ status: res.simulated ? "SIMULATED" : "SENT", providerId: res.providerId ?? null, sentAt, lastError: null }).where(eq(messages.id, m.id));
+      await db.update(messages).set({
+        status: res.simulated ? "SIMULATED" : "SENT", providerId: res.providerId ?? null, sentAt, lastError: null,
+        ...(res.threadId ? { providerThreadId: res.threadId } : {}), ...(res.rfcMessageId ? { rfcMessageId: res.rfcMessageId } : {}),
+      }).where(eq(messages.id, m.id));
       stats.sent++;
       if (m.kind === "INVITE" && m.invitationId) await onInviteSent(m.invitationId);
     } catch (err) {
@@ -130,6 +136,15 @@ export async function dispatchOutbox(opts: { runId?: string; limit?: number } = 
     if (delay) await sleep(delay);
   }
   return stats;
+}
+
+/** The newest email already sent to this creator for this invitation (to thread the next one onto it). */
+async function lastInThread(invitationId: string, to: string) {
+  const db = await getDb();
+  const [row] = await db.select({ rfcMessageId: messages.rfcMessageId, providerThreadId: messages.providerThreadId }).from(messages)
+    .where(and(eq(messages.invitationId, invitationId), inArray(messages.status, ["SENT", "SIMULATED"]), sql`lower(${messages.to}) = ${to.toLowerCase()}`))
+    .orderBy(desc(messages.sentAt)).limit(1);
+  return row ?? null;
 }
 
 /** PENDING_SEND -> WAIT_INITIAL once the invite is out; starts the reminder clock. */

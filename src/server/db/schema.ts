@@ -113,18 +113,20 @@ export const messages = pgTable("messages", {
   idempotencyKey: text("idempotency_key").notNull().unique(),
   providerId: text("provider_id"),
   rfcMessageId: text("rfc_message_id"),
+  /** Gmail thread the message went out in (keeps an invitation's emails, replies and bounces together). */
+  providerThreadId: text("provider_thread_id"),
   inReplyTo: text("in_reply_to"),
   attempts: integer("attempts").notNull().default(0),
   lastError: text("last_error"),
   createdAt: created(),
   sentAt: ts("sent_at"),
-}, (t) => [index("messages_status_idx").on(t.status, t.createdAt), index("messages_run_idx").on(t.runId), index("messages_rfc_idx").on(t.rfcMessageId)]);
+}, (t) => [index("messages_status_idx").on(t.status, t.createdAt), index("messages_run_idx").on(t.runId), index("messages_rfc_idx").on(t.rfcMessageId), index("messages_thread_idx").on(t.providerThreadId)]);
 
 export const inboundEmails = pgTable("inbound_emails", {
   id: uuid("id").primaryKey().defaultRandom(),
   providerEmailId: text("provider_email_id").unique(),
   rfcMessageId: text("rfc_message_id").unique(),
-  source: text("source").$type<"resend" | "simulator">().notNull(),
+  source: text("source").$type<"resend" | "simulator" | "gmail">().notNull(),
   fromEmail: text("from_email").notNull(),
   toEmails: jsonb("to_emails").$type<string[]>().notNull().default([]),
   ccEmails: jsonb("cc_emails").$type<string[]>().notNull().default([]),
@@ -191,6 +193,20 @@ export const uploadAttempts = pgTable("upload_attempts", {
   errors: jsonb("errors").$type<unknown[]>().notNull().default([]),
   warnings: jsonb("warnings").$type<unknown[]>().notNull().default([]),
 }, (t) => [index("upload_attempts_received_idx").on(t.receivedAt)]);
+
+/** The Gmail account the app sends from and reads replies in (connected with Google OAuth). One row, id "gmail". */
+export const mailAccounts = pgTable("mail_accounts", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull(),
+  /** AES-256-GCM, key derived from GOOGLE_CLIENT_SECRET; never shown or logged. */
+  refreshTokenEnc: text("refresh_token_enc").notNull(),
+  accessToken: text("access_token"),
+  accessExpiresAt: ts("access_expires_at"),
+  scopes: text("scopes").notNull().default(""),
+  connectedAt: ts("connected_at").notNull(),
+  lastPollAt: ts("last_poll_at"),
+  lastError: text("last_error"),
+});
 
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),

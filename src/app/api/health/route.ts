@@ -1,3 +1,4 @@
+import { gmailStatus } from "@/server/email/gmail";
 import { heartbeatSoon } from "@/server/scheduler/tick";
 import { sql } from "drizzle-orm";
 import { env } from "@/server/env";
@@ -39,6 +40,7 @@ export const GET = safe(async () => {
     commitUrl: b.commitUrl,
     repo: b.repo,
     emailTransport: b.emailTransport,
+    gmail: await gmailStatus().then((g) => ({ configured: g.configured, connected: g.connected, account: g.email, lastPollAt: g.lastPollAt, problem: g.lastError })),
     storage,
     simulationEnabled: env.SIMULATION_ENABLED,
     aiReader: env.GEMINI_API_KEY ? `gemini (${env.GEMINI_MODEL})` : "rules only",

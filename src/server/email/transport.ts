@@ -12,9 +12,11 @@ export type OutgoingEmail = {
   html: string | null;
   idempotencyKey: string;
   headers: Record<string, string>;
+  /** Gmail: the thread this invitation's earlier emails went out in. */
+  threadId?: string;
 };
 
-export type SendResult = { providerId?: string; rfcMessageId?: string; simulated: boolean };
+export type SendResult = { providerId?: string; rfcMessageId?: string; threadId?: string; simulated: boolean };
 
 export class SendError extends Error {
   constructor(message: string, readonly retryable: boolean) {
@@ -23,7 +25,7 @@ export class SendError extends Error {
 }
 
 export interface EmailTransport {
-  name: "resend" | "console";
+  name: "resend" | "console" | "gmail";
   send(msg: OutgoingEmail): Promise<SendResult>;
 }
 
@@ -53,6 +55,11 @@ export async function getTransport(): Promise<EmailTransport> {
   if (env.EMAIL_TRANSPORT === "resend" && env.RESEND_API_KEY) {
     const { resendTransport } = await import("./resend");
     return resendTransport;
+  }
+  if (env.EMAIL_TRANSPORT === "gmail" || env.EMAIL_TRANSPORT === "auto") {
+    const { gmailAccount, gmailTransport } = await import("./gmail");
+    // "gmail" without a connected account fails each send visibly; "auto" simulates until one is connected.
+    if (env.EMAIL_TRANSPORT === "gmail" || (await gmailAccount().catch(() => null))) return gmailTransport;
   }
   return consoleTransport;
 }
