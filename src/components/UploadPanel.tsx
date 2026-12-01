@@ -34,13 +34,19 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
       } else if (body.status === "VALID") {
         setNotice(`Looks good: ${body.invitationCount} invitation(s) ready${body.warnings?.length ? `, ${body.warnings.length} warning(s)` : ""}. Untick "Validate only" to send.`);
       } else {
-        router.push(`/runs/${body.runId}`);
+        openRun(body.runId);
         return;
       }
     } catch (err) {
       setNotice(`Upload failed: ${String(err)}`);
     }
     setBusy(null);
+  }
+
+  // Land at the top of the new run (its headline numbers), not at the scroll position of the upload panel.
+  function openRun(runId: string) {
+    window.scrollTo({ top: 0 });
+    router.push(`/runs/${runId}`);
   }
 
   async function demo(scenario: "brief" | "campaign" | "broken") {
@@ -51,7 +57,7 @@ export function UploadPanel({ simulation }: { simulation: boolean }) {
       const res = await fetch("/api/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scenario }) });
       const body = await res.json();
       if (body.ok === false && body.errors) setFailure(body);
-      else if (body.runId) return router.push(`/runs/${body.runId}`);
+      else if (body.runId) return openRun(body.runId);
       else setNotice(body.error?.message ?? "Demo failed.");
     } catch (err) {
       setNotice(`Demo failed: ${String(err)}`);
