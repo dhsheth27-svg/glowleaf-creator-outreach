@@ -284,3 +284,17 @@ describe("never the same email twice", () => {
   }, 60_000);
 });
 
+describe("speed with Gmail connected", () => {
+  it("a big roster of test addresses (example.com) is simulated instantly, not paced like real mail", async () => {
+    await connect();
+    const t0 = Date.now();
+    const r = await createRun(roster(120), "big-test.xlsx");
+    if (r.kind !== "created") throw new Error("upload");
+    await dispatchOutbox({ limit: 200 });
+    const rows = await db.select().from(messages).where(eq(messages.kind, "INVITE"));
+    expect(rows.filter((m) => m.status === "SIMULATED")).toHaveLength(120);
+    expect(sent).toEqual([]);
+    expect(Date.now() - t0).toBeLessThan(20_000); // 120 x 0.5 s pacing would be 60 s
+  }, 60_000);
+});
+

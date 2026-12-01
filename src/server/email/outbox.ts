@@ -114,6 +114,7 @@ async function sendBatch(batch: Message[], transport: Awaited<ReturnType<typeof 
   const db = await getDb();
   const delay = transport.name !== "console" ? Math.ceil(1000 / Math.max(1, settings.sendRatePerSecond)) : 0;
   for (const m of batch) {
+    let real = false; // only mail that really goes through the provider is paced; simulated test addresses are instant
     const g = await guard(db, m);
     if (g?.status === "WAIT") {
       await db.update(messages).set({ status: "QUEUED", attempts: m.attempts }).where(eq(messages.id, m.id));
@@ -136,6 +137,7 @@ async function sendBatch(batch: Message[], transport: Awaited<ReturnType<typeof 
         html: m.kind === "SUMMARY" ? null : m.htmlBody || null, idempotencyKey: m.idempotencyKey, headers, threadId: prev?.providerThreadId ?? undefined,
       };
       const via = isTestAddress(m.to) ? consoleTransport : transport;
+      real = via !== consoleTransport;
       // A retry of a row that was already claimed once: the first attempt may have gone out before the function died.
       const earlier = m.attempts > 0 && via.findSent ? await via.findSent(out).catch(() => null) : null;
       if (earlier) log.info("found earlier send; not sending again", { messageId: m.id, kind: m.kind });
@@ -157,7 +159,7 @@ async function sendBatch(batch: Message[], transport: Awaited<ReturnType<typeof 
         if (m.kind === "INVITE" && m.invitationId) await onInviteFailed(m.invitationId, String(err));
       }
     }
-    if (delay) await sleep(delay);
+    if (delay && real) await sleep(delay);
   }
 }
 
