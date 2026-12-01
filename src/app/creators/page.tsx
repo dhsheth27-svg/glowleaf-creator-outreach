@@ -1,3 +1,4 @@
+import { heartbeatSoon } from "@/server/scheduler/tick";
 import { CreatorsTable } from "@/components/CreatorsTable";
 import { Card, SectionHead } from "@/components/ui";
 import { creatorsDirectory, type CreatorRow } from "@/server/runs/status";
@@ -6,6 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Creators · Glowleaf Outreach" };
 
 export default async function CreatorsPage() {
+  heartbeatSoon();
   let rows: CreatorRow[] = [];
   let failed = false;
   try {

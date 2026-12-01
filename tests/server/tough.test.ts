@@ -6,7 +6,7 @@ import { invitations, messages, runs } from "@/server/db/schema";
 import { createRun } from "@/server/runs/createRun";
 import { advanceClock, runToCompletion, simulateBounce, simulateReply } from "@/server/runs/simulate";
 
-import { tickRun } from "@/server/scheduler/tick";
+import { heartbeat, resetHeartbeatForTests, tickRun } from "@/server/scheduler/tick";
 import { freshDb, roster, sentTo } from "./helpers";
 
 // Tough cases straight from the brief: odd workbooks, long negotiations, manipulation attempts, timing,
@@ -42,6 +42,7 @@ const reply = async (runId: string, inviteId: string, text: string, extra: Parti
 };
 const rupees = (t: string) => [...t.matchAll(/₹\s?([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, "")));
 
+const TWO_HOURS = 2 * 3600 * 1000;
 /** Every promise in the brief, checked after a run completes. */
 async function brief(runId: string) {
   const [run] = await db.select().from(runs).where(eq(runs.id, runId));
@@ -55,7 +56,7 @@ async function brief(runId: string) {
     expect(inv.finalStatus, `${tag} final`).toMatch(/^(CONFIRMED|DECLINED|NO_RESPONSE|ESCALATED)$/);
     if (inv.finalStatus === "CONFIRMED") expect(inv.finalFee! <= inv.maxFeeSnapshot && inv.finalFee! > 0, `${tag} fee within max`).toBe(true);
     else expect(inv.finalFee, `${tag} no fee unless confirmed`).toBeNull();
-    expect(inv.finalizedAt!.getTime(), `${tag} final within 2h`).toBeLessThanOrEqual(run.hardDeadlineAt.getTime());
+    expect(inv.finalizedAt!.getTime(), `${tag} final within 2h`).toBeLessThanOrEqual(run.startedAt.getTime() + TWO_HOURS);
 
     const mine = delivered.filter((m) => m.invitationId === inv.id && !["ESCALATION_MANAGER", "SUMMARY"].includes(m.kind));
     for (const m of mine) {
@@ -84,7 +85,7 @@ async function brief(runId: string) {
     expect(s.subject).toBe("Creator outreach summary");
     expect(s.textBody).toBe(lines.join("\n"));
     expect(s.htmlBody ?? "").toBe("");
-    expect(s.sentAt!.getTime()).toBeLessThanOrEqual(run.hardDeadlineAt.getTime());
+    expect(s.sentAt!.getTime(), "summary within 2h").toBeLessThanOrEqual(run.startedAt.getTime() + TWO_HOURS);
     for (const e of out.filter((m) => m.kind === "ESCALATION_MANAGER" && m.to.toLowerCase() === s.to.toLowerCase())) expect(e.sentAt!.getTime()).toBeLessThan(s.sentAt!.getTime());
   }
   return { invs, out, sums };
@@ -311,6 +312,21 @@ describe("timing", () => {
     const { sums, invs } = await brief(runId);
     expect(sums).toHaveLength(3);
     expect(invs.every((i) => i.finalStatus === "NO_RESPONSE")).toBe(true);
+  });
+});
+
+describe("unattended runs", () => {
+  it("a run nobody opens is finished by the heartbeat any visit or ping triggers, and pings are throttled", async () => {
+    const runId = await start(roster(3));
+    await reply(runId, "INV-001", "yes");
+    // Nobody looks at the run; the next ping arrives a minute after the internal cut-off (1 h 40 min).
+    await db.update(runs).set({ clockOffsetSeconds: 6000 + 60 }).where(eq(runs.id, runId));
+    resetHeartbeatForTests();
+    expect(await heartbeat()).toMatchObject({ runs: 1 });
+    expect(await heartbeat()).toBeNull(); // throttled: at most every 30 s
+    await tickRun(runId); // settle anything the cut-off queued
+    const { sums } = await brief(runId);
+    expect(sums[0].textBody).toBe("INV-001 | CONFIRMED | 10000\nINV-002 | NO_RESPONSE | -\nINV-003 | NO_RESPONSE | -");
   });
 });
 

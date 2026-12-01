@@ -1,3 +1,4 @@
+import { heartbeatSoon } from "@/server/scheduler/tick";
 import { sql } from "drizzle-orm";
 import { env } from "@/server/env";
 import { buildInfo } from "@/server/build";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** SPEC §15.4: booleans only, never secret values. 200 even when optional checks fail. */
 export const GET = safe(async () => {
+  heartbeatSoon();
   const b = buildInfo();
   let database = false;
   let storage: string | null = null;

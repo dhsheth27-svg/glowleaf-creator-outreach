@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { and, asc, eq, isNull, lte, or } from "drizzle-orm";
 import { evaluateTimers } from "@/core/engine/timers";
 import { realNow } from "../clock";
@@ -71,6 +72,33 @@ export async function tickAll(): Promise<{ runs: number; processed: number }> {
   }
   await dispatchOutbox();
   return { runs: running.length, processed };
+}
+
+let lastHeartbeat = 0;
+/**
+ * Moves every running run forward, at most once per 30 s per server instance. Called after any page view, health
+ * check or keyless cron ping, so reminders, closes and summaries happen on time even when nobody opens the run.
+ * Safe in public: it only does work that is already due (the same as a status read).
+ */
+export async function heartbeat(): Promise<{ runs: number; processed: number } | null> {
+  if (Date.now() - lastHeartbeat < 30_000) return null;
+  lastHeartbeat = Date.now();
+  try {
+    return await tickAll();
+  } catch (err) {
+    log.error("heartbeat failed", { err: String(err).slice(0, 300) });
+    return null;
+  }
+}
+export const resetHeartbeatForTests = () => void (lastHeartbeat = 0);
+
+/** Runs the heartbeat after the response is sent, so it never slows the page. */
+export function heartbeatSoon() {
+  try {
+    after(async () => void (await heartbeat()));
+  } catch {
+    // Outside a request (tests, scripts): nothing to do.
+  }
 }
 
 /** Lazy tick from status reads: at most once per 15 seconds per run. */

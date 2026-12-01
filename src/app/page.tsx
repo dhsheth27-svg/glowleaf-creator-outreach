@@ -1,3 +1,4 @@
+import { heartbeatSoon } from "@/server/scheduler/tick";
 import Link from "next/link";
 import { Hero } from "@/components/Hero";
 import { PortfolioDashboard } from "@/components/PortfolioDashboard";
@@ -18,6 +19,7 @@ const STEPS = [
 ];
 
 export default async function Home() {
+  heartbeatSoon();
   let stats: PortfolioStats | null = null;
   try {
     stats = await portfolioStats();

@@ -1,3 +1,4 @@
+import { heartbeatSoon } from "@/server/scheduler/tick";
 import Link from "next/link";
 import { PortfolioDashboard } from "@/components/PortfolioDashboard";
 import { RecentRuns } from "@/components/RecentRuns";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Runs · Glowleaf Outreach" };
 
 export default async function RunsPage() {
+  heartbeatSoon();
   let stats: PortfolioStats | null = null;
   try {
     stats = await portfolioStats();
