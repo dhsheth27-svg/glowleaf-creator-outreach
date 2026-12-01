@@ -52,7 +52,7 @@ Upload ─► validate (all errors at once) ─► run + invitations + outbox (o
                                                    │
 Creator reply ─► route ─► strip quotes ─► rules reader ┐
                                        └► AI reader ───┴► merge & cross-check ─► decide() ─► state + emails + audit
-Timers (QStash / cron / lazy tick / demo clock) ─► evaluateTimers() ─┘
+Timers (heartbeat / cron / lazy tick / demo clock) ─► evaluateTimers() ─┘
 All final ─► one summary per manager (claim row prevents duplicates)
 ```
 `src/core` is pure TypeScript (no database, network or clock) and holds every rule; `src/server` does the side effects.
@@ -64,8 +64,8 @@ More in [ARCHITECTURE.md](ARCHITECTURE.md).
 | Database | Neon Postgres (WebSocket pool for real transactions) + Drizzle ORM; PGlite in tests |
 | Excel | SheetJS from the official CDN |
 | Email | Resend (send, receive, bounce webhooks); a console transport simulates email |
-| Reply reading | Rules + Anthropic Claude (forced tool use, cross-checked); rules-only fallback |
-| Scheduling | QStash delayed checks + cron-job.org tick + lazy tick on reads + daily Vercel cron |
+| Reply reading | Rules + Google Gemini (JSON schema output, cross-checked by code); rules-only fallback (211/211 on the corpus) |
+| Scheduling | Heartbeat after every page view / health check + keyless `/api/cron/tick` for a free every-minute pinger + lazy tick on reads + daily Vercel cron |
 
 ## Run it locally
 ```bash
@@ -76,7 +76,7 @@ npm run dev                  # http://localhost:3000
 
 | Command | What it does |
 |---|---|
-| `npm test` | 559 tests: fixtures, 48 negotiation scenarios, 211-reply corpus, invariants, API + database integration |
+| `npm test` | 692 tests: fixtures, 48 negotiation scenarios, 211-reply corpus, invariants, API + database integration, tough/extreme suite |
 | `npm run lint` / `npm run typecheck` | Static checks (also run by GitHub Actions on every push) |
 | `npm run fixtures` | Rebuild the 46 test workbooks |
 | `npm run e2e -- --base <url>` | Self-grader against a deployment (rubric table) |
@@ -99,8 +99,8 @@ Environment variables are listed with defaults in [.env.example](.env.example) a
 Judgement calls the brief leaves open are in [DECISIONS.md](DECISIONS.md), each behind a setting.
 Current limitations (being finished):
 - **Email is simulated** until a sending domain is verified in Resend; the simulator stands in for creators. The Resend
-  sending transport is built; the inbound-reply webhook and QStash scheduling are the next phase.
-- **The AI reader** switches on with an Anthropic key; until then the rules reader decides alone (it gets all 211 corpus replies right).
-- **Timers** advance when a run is viewed, through the demo clock, or by the daily cron, until the every-minute cron-job.org pinger is set up.
+  sending transport is built; the inbound-reply webhook is the next phase.
+- **The AI reader** (Gemini) is on; whenever it is unavailable (no key, quota used up, timeout) the rules reader decides alone (it gets all 211 corpus replies right).
+- **Timers** advance on any visit to the site (heartbeat), through the demo clock, the daily cron, and an every-minute pinger calling `/api/cron/tick` (no key needed; see DECISIONS B20).
 
 Built for *AI with Mihirr Sose*, Term 2 mid-term, Mesa School of Business. Brief and template in [docs/](docs/).

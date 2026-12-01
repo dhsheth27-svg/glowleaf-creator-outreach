@@ -233,7 +233,10 @@ describe("tough negotiations", () => {
   it("opt-out in many phrasings, including mixed with a fee and in Hinglish; zero emails afterwards", async () => {
     const texts = ["Please stop emailing me.", "Remove me from your mailing list", "Stop emailing me. For 30k I might reconsider.", "unsubscribe", "mujhe email mat karo please", "Do not contact me again.", "STOP", "I don't want to receive these emails", "opt me out",
       "Please stop.", "pls stop", "Please don't mail me again", "dont mail me", "Kindly remove my email from your list", "Stop spamming me",
-      "Please don't reach out again", "I do not wish to receive further emails", "no more mails pls", "Please do not e mail me", "मुझे ईमेल मत भेजो"];
+      "Please don't reach out again", "I do not wish to receive further emails", "no more mails pls", "Please do not e mail me", "मुझे ईमेल मत भेजो",
+      "Please don't email me about collabs", "Don't contact me for any collaborations", "Do not email me about this again", "Please do not contact me regarding brand deals",
+      "Please stop reaching out", "Stop writing to me", "Kindly stop sending these", "Email mat karna please", "Mujhe dobara email mat karna", "Pls dnt email me",
+      "I don't want to hear from you again", "Not interested. Please stop."];
     const runId = await start(roster(texts.length));
     for (const [k, t] of texts.entries()) await reply(runId, `INV-00${k + 1}`, t);
     await runToCompletion(runId);
@@ -420,6 +423,21 @@ describe("extreme: word traps the brief's rules could trip on", () => {
     ["Deal at 10k. Don't contact my manager, deal with me directly", "CONFIRMED", 10000],
     ["Done at 10k. Don't message me on Instagram, email is better", "CONFIRMED", 10000],
     ["Haan done 10k, abhi product mat bhejo", "CONFIRMED", 10000],
+    // Second review pass: asking for more, or putting the fee down, is never a deal.
+    ...["I'd need more than 10k", "More than 10k please", "Anything above 10k works", "10k+ please", "Over 10k for sure", "Upwards of 10k",
+      "10k se zyada chahiye", "10k se upar", "10k is below market", "10k is cheap for this", "10k mein mushkil hai", "10k is a joke",
+      "10k barely covers my costs", "10k hardly covers it",
+    ].map((t): [string, string, RegExp] => [t, "(IN_PROGRESS|DECLINED)", /WAIT_|DECLINED_BY_CREATOR/]),
+    // A yes with an instruction that merely contains "don't message/mail/send" or "stop sending" stays a yes.
+    ...["Yes 10k works! Don't message me before Monday though", "Count me in at 10k. Don't mail me the product, I already have it",
+      "Yes 10k! Please remove my name from the caption, use my handle", "Sure 10k, feel free to spam me with the brief!",
+      "Done at 10k! No further emails needed from my side, see you on the 15th", "Yes 10k. Stop sending me reminders, I'll post on time",
+      "Yes 10k. Please don't send me messages after 9pm", "Done 10k. Don't write to me in Hindi pls", "Yes, happy at 10k. Don't email us both, just me",
+    ].map((t): [string, string, number] => [t, "CONFIRMED", 10000]),
+    ["kam se kam 12k", "IN_PROGRESS", /WAIT_LOCK_IN/],
+    ["400k followers, 9% engagement. Rate is 12k.", "CONFIRMED", 12000],
+    ["12k", "CONFIRMED", 12000],
+    ["14000 final", "CONFIRMED", 14000],
     ["12k or more", "IN_PROGRESS", /WAIT_LOCK_IN/],
     ["bhai 20k se kam nahi hoga", "IN_PROGRESS", /WAIT_COUNTER/],
     ["Happy to do 1 Reel and 2 Stories as listed, 11k", "CONFIRMED", 11000],

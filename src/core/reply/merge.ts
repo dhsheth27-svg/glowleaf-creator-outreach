@@ -18,7 +18,10 @@ export function merge(args: {
   const { rules, llm, amounts, threshold } = args;
   const base = llm ?? rules;
 
-  const optOut = rules.optOut || Boolean(llm && llm.optOut && llm.confidence >= 0.5);
+  // Opt-outs err on the side of honouring — except when the AI is confident the creator said yes or named a fee and
+  // did not opt out ("Yes 10k! Don't message me before Monday"): a false opt-out silently ends the deal.
+  const aiSaysDeal = Boolean(llm && llm.confidence >= threshold && !llm.optOut && (llm.accept || llm.fee));
+  const optOut = (rules.optOut && !aiSaysDeal) || Boolean(llm && llm.optOut && llm.confidence >= 0.5);
 
   // Fee cross-check: the LLM's amount must be one the money reader found in the text.
   let fee = base.fee;

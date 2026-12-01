@@ -10,8 +10,8 @@ flowchart LR
   R -- webhook email.received / bounced --> App
   App -- escalations, summary --> M
   App <--> DB[(Neon Postgres)]
-  App -- reads replies --> A[Anthropic Claude]
-  Q[QStash / cron-job.org / Vercel cron] -- tick --> App
+  App -- reads replies --> A[Google Gemini]
+  Q[Heartbeat / cron-job.org / Vercel cron] -- tick --> App
 ```
 
 ## Layers
@@ -75,8 +75,8 @@ Every wait state also reaches a final state through timers (one reminder, then c
 ## Scheduler
 | Layer | Trigger |
 |---|---|
-| QStash | Delayed message per invitation at its next timer (optional) |
-| cron-job.org | `GET /api/cron/tick?key=…` every minute |
+| Heartbeat | After every page view or health check, every running run is ticked (at most every 30 s) |
+| Every-minute pinger (cron-job.org) | `GET /api/cron/tick` (no key: the throttled heartbeat; with `?key=…`: a full tick) |
 | Lazy tick | Any read of a run's status (at most every 15 s) |
 | Vercel cron | Daily sweep |
 | Demo clock | `POST /api/simulate/advance` moves one run's clock only |

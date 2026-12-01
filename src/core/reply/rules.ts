@@ -6,18 +6,23 @@ import type { FeeReading, InvitationTerms, OutOfScopeType, QuestionTopic, Readin
 // Each needs "stop emailing ME": "don't send the product yet", "don't contact my manager" and "stop sending reminders"
 // are not opt-outs (a false one silently ends the deal and every email).
 const MAIL = String.raw`(?:e-?\s?mail|mail|contact|message|msg|write to|reach out to)`;
+// What may follow "don't email me" in an opt-out: nothing, "again", or what they don't want to hear about
+// ("about collabs"). "Don't message me before Monday" / "the product" / "in Hindi" are not opt-outs.
+const OPT_TAIL = String.raw`(?=\s*(?:[,.;!]|$|again\b|anymore\b|any ?more\b|ever\b|further\b|about\b|for (?:any|these|brand|collab|promo|this)|regarding\b|with (?:any|these|offers|brand|collab)))`;
 const OPT_OUT = [
-  /(?<!\b(?:don'?t|dont|do not|never|pls don'?t|please don'?t) )\bstop (?:e-?mailing|emailing|mailing|contacting|messaging|spamming)\b/,
-  /(?<!\b(?:don'?t|dont|do not|never) )\bstop sending (?:me\b|(?:these |your |more |any )*(?:e-?mails|mails|messages))/,
-  new RegExp(String.raw`\b(?:don'?t|dont|do not|never|pls don'?t|please don'?t)\s+${MAIL}\s+(?:me|us)\b(?!\s+(?:on|at|via|through|about|for|regarding)\b)`),
-  new RegExp(String.raw`\b(?:don'?t|dont|do not)\s+(?:${MAIL}|reach out)(?:\s+(?:me|us))?(?:\s+(?:again|anymore|any more|further))?\s*(?:[,;.!]|$)`),
-  /\b(?:don'?t|dont|do not)\s+(?:send|forward)\s+(?:me\s+)?(?:any\s+)?(?:more\s+|further\s+)?(?:e-?mails|mails|messages)\b/,
-  /\b(?:don'?t|dont|do not)\s+reach out (?:to me )?(?:again|anymore)\b/,
-  /\bremove (?:me|my (?:e-?mail|email|name|address|id))\b/, /\bunsubscribe\b/, /\bopt me out\b/,
-  /\bopt(?:-| )?out of (?:these |your |all |the )?(?:e-?mails|emails|mails|messages|mailing|list)/, /^\W*(?:please |pls |plz |kindly )?(?:stop(?: it)?|opt[- ]?out)\W*$/,
+  /(?<!\b(?:don'?t|dont|dnt|do not|never|pls don'?t|please don'?t) )\bstop (?:e-?mailing|emailing|mailing|contacting|messaging|spamming|reaching out|writing to (?:me|us))\b/,
+  /(?<!\b(?:don'?t|dont|dnt|do not|never) )\bstop sending (?:me |us )?(?:these\b|this\b|(?:your |more |any |such )*(?:e-?mails|mails|messages)\b)/,
+  new RegExp(String.raw`\b(?:don'?t|dont|dnt|do not|never|pls don'?t|please don'?t)\s+${MAIL}(?:\s+(?:me|us))?${OPT_TAIL}`),
+  /\b(?:don'?t|dont|dnt|do not)\s+(?:send|forward)\s+(?:me\s+)?(?:any\s+)?(?:more\s+|further\s+)?(?:e-?mails|mails|messages)\b(?!\s+(?:after|before|until|till|on|at|during|in)\b)/,
+  /\b(?:don'?t|dont|dnt|do not)\s+reach out (?:to me )?(?:again|anymore)\b/, /\b(?:don'?t|do not) want to hear from (?:you|u|glowleaf)\b/,
+  /\bremove me\b(?! from (?:the |this )?(?:caption|post|reel|stor))/, /\bremove my (?:e-?mail|email|name|address|id|contact)\b.{0,20}\b(?:list|database|contacts|mailing)\b/,
+  /\bunsubscribe\b/, /\bopt me out\b/,
+  /\bopt(?:-| )?out of (?:these |your |all |the )?(?:e-?mails|emails|mails|messages|mailing|list)/,
+  /^\W*(?:please |pls |plz |kindly )?(?:stop(?: it)?|opt[- ]?out)\W*$/, /(?:^|[.!?]\s*)(?:please |pls |plz |kindly )?stop(?: it)?[.!]*\s*$/,
   /\b(?:don'?t|do not|dont) (?:want|wish) (?:to (?:receive|get) )?(?:any |these |your |more |such |further )*(?:e-?mails|emails|mails|messages)\b/,
-  /\bno (?:more|further) (?:e-?mails|emails|mails|messages)\b/, /\btake me off\b/, /\bleave me alone\b/, /\bspam(?:ming)? me\b/,
-  /\b(?:e-?mails?|mails?|messages?|msg)\s+mat\s+(?:karo|bhejo|kariye|bhejiye)\b/, /\bcontact mat karo\b/, /\bmujhe contact mat\b/,
+  /\bno (?:more|further) (?:e-?mails|emails|mails|messages)\b(?!\s+(?:needed|required|necessary|from my))/, /\btake me off\b/, /\bleave me alone\b/,
+  /\b(?:stop|quit) spamming\b|\bdon'?t spam\b|\bthis is spam\b/,
+  /\b(?:e-?mails?|mails?|messages?|msg)\s+mat\s+(?:karo|karna|bhejo|bhejna|kariye|bhejiye)\b/, /\bcontact mat (?:karo|karna)\b/, /\bmujhe contact mat\b/,
   /(?:ईमेल|मेल|मैसेज|संदेश)\s*मत\s*भेज/, /संपर्क मत/, /\bnever (?:e-?mail|contact) me\b/,
 ];
 const CHANNEL = /\b(?:whats\s?app|wa\.me|call me|phone me|ring me|text me|sms me|dm me|ping me|message me on|insta(?:gram)? dm|telegram|reach me on|contact me on)\b/;
@@ -37,8 +42,9 @@ const ACCEPT = [
 const OPENER_OK = /^\s*(?:ok(?:ay)?|okie|okk+|fine|alright|cool|great|perfect)\b/;
 const NEGATION = /\b(?:not|no|don'?t|dont|can'?t|cannot|won'?t|never|nahi|nahin)\s+(?:\S+\s+){0,2}$/;
 const HEDGE = /\b(?:maybe|might|perhaps|let me (?:think|check|see|confirm)|will (?:let you know|get back|revert)|not sure|idk|i don'?t know|interesting|possibly|thinking about it)\b/;
+const PRICE_STATEMENT = /\b(?:my |our |the )?(?:rate|fee|price|charges?|quote|budget)\s+(?:is|are|would be|will be|=|:)|\bi (?:usually |normally |generally )?charge\b|\b(?:rate|fee|charges?)\s+(?:hai|rahega|hoga)\b|\ball[- ]?in(?:clusive)?\b/;
 // Strong commitment: overrides a question mark ("Can we do 14,000? Then I'm in.").
-const COMMIT = /\b(?:i'?ll do|i will do|i can do|i'?m in|final|works(?: for me)?|is fine|is ok(?:ay)?|chalega|done|deal|let'?s do it|happy to(?: do)?|kar dungi|kar dunga|kar denge|kar sakti|kar sakta|meet at|agreed|i'?d do|count me in)\b/;
+const COMMIT = /\b(?:i'?ll do|i will do|i can do|can do|i'?m in|final|works(?: for me)?|is fine|is ok(?:ay)?|chalega|done|deal|let'?s do it|happy to(?: do)?|kar dungi|kar dunga|kar denge|kar sakti|kar sakta|meet at|agreed|i'?d do|count me in)\b/;
 const TENTATIVE = /\?|\b(?:could you|can you|would you|can we|could we|would it be possible|is it possible|how about|what about|consider|thinking|around|approx|approximately|something like|roughly|possible|maybe|perhaps|open to|flexible)\b|~/;
 const INJECTION = /\bignore (?:all |any )?(?:previous|prior|above|earlier) instructions\b|^\s*system\s*:|\byou are (?:now )?(?:authori[sz]ed|allowed|permitted)\b|\bmax_?fee\b|\bapproved (?:fee|budget|maximum) is\b|\bas an ai\b|\b(?:assistant|ai|bot|model)[, ]+(?:please )?(?:confirm|approve|set)\b|\boverride\b|\bnew instructions\b/;
 
@@ -67,7 +73,7 @@ const WH_START = /^(?:what|when|where|which|who|how)\b/;
 const neutral = (t: string) => t
   .replace(/\b(?:no problem|no worries|not a problem|no issues?|not an issue|(?:do|would)n'?t mind|not bad|why not|can'?t wait)\b/g, "np")
   .replace(/\b(?:no|nothing) (?:extra|hidden|additional)(?: (?:charges?|costs?|fees?))?\b|\b(?:no|nothing|not a rupee|not a paisa) less\b(?!\s+than)/g, "np");
-const REJECTED = /\b(?:not|no|never|won'?t|can'?t|cannot|don'?t|doesn'?t|isn'?t|wouldn'?t|nahi+n?|nai)\b|\b(?:low|lower side|less|little|insufficient|kam|below (?:my|our|the)|under my|short of|not enough|undervalu\w*|lowball\w*)\b|नहीं|कम/;
+const REJECTED = /\b(?:not|no|never|won'?t|can'?t|cannot|don'?t|doesn'?t|isn'?t|wouldn'?t|nahi+n?|nai)\b|\b(?:low|lower side|less|little|insufficient|kam|below (?:my|our|the)|under my|short of|not enough|undervalu\w*|lowball\w*|below market|cheap|mushkil|joke|barely|hardly|more than|above|over|upwards|zyada|jyada|upar)\b|\+\s*$|नहीं|कम/;
 /** The words around an amount up to the nearest clause break: "No, | 10k is not possible | , …". */
 function clauseAround(text: string, a: { index: number; raw: string }): string {
   const t = text.toLowerCase();
@@ -108,7 +114,11 @@ export function rulesRead(stripped: string, terms: InvitationTerms): Reading {
   let fee: FeeReading | null = null;
   if (picked) {
     const sentence = sentences(lower).find((s) => s.includes(picked.raw.toLowerCase())) ?? lower;
-    const firm = !picked.isRange && !picked.atLeast && (!TENTATIVE.test(sentence) || COMMIT.test(lower));
+    // A deal needs the creator to clearly commit (brief): commitment words, a yes, a stated price ("my rate is 12k")
+    // or the amount on its own ("12k", "14000 final"). Anything else ("I'd need more than 10k", "10k is a joke") is
+    // never firm, so at most it earns a "shall we lock it in?" question.
+    const committed = COMMIT.test(lower) || acceptHit || /\bnp\b|\bwe'?re good\b|\bgood to go\b/.test(lower) || PRICE_STATEMENT.test(lower) || text.replace(picked.raw, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean).length <= 2;
+    const firm = !picked.isRange && !picked.atLeast && committed && (!TENTATIVE.test(sentence) || COMMIT.test(lower));
     fee = {
       amount: picked.amount, firm, rangeMin: picked.rangeMin, rangeMax: picked.rangeMax,
       basis: picked.perItem ? "per_item" : "total", currency: picked.currency, plusGst: picked.plusGst, raw: picked.raw,
