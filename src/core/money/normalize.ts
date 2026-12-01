@@ -112,10 +112,10 @@ function decorate(lower: string, start: number, end: number, base: Omit<Amount, 
     raw: original.slice(start, end).trim(),
     index: start,
     perItem: /^\s*(?:\/|per\b|each\b|a\s+(?:reel|story|post|video)|for\s+(?:each|every)\b)/.test(after),
-    plusGst: /^\s*(?:\+|plus\b|excl\.?|exclusive\s+of|excluding)\s*(?:18%\s*)?gst/.test(after),
+    plusGst: /^\s*(?:\+|plus\b|excl\.?|exclusive\s+of|excluding)\s*(?:\d{1,2}\s*%\s*)?(?:applicable\s+)?(?:g\.?\s?s\.?\s?t\b\.?|taxe?s?\b)/.test(after),
     inclGst: /^\s*(?:incl\.?|including|inclusive\s+of|with)\s*gst/.test(after),
     atLeast: /(?:at\s*least|minimum|min\.?|not\s+(?:a\s+(?:single\s+)?(?:rupee|paisa)\s+)?(?:for\s+)?less\s+than|no\s+less\s+than|nothing\s+(?:less\s+than|below|under)|(?:can'?t|cannot|won'?t)\s+go\s+(?:below|under|lower\s+than)|not\s+(?:below|under)|starting\s+(?:at|from)|kam\s+se\s+kam|kamse\s*kam)\s*$/.test(before)
-      || /^\s*(?:\+(?!\s*(?:18\s*%\s*)?gst)|or\s+(?:more|above|higher)|and\s+above|\+?\s*minimum|min\b|at\s+(?:the\s+)?least|se\s+(?:kam|neeche|niche)(?:\s+mein)?\s+(?:nahi|nai|nahin|na)\b)/.test(after),
+      || /^\s*(?:\+(?!\s*(?:\d{1,2}\s*%\s*)?(?:applicable\s+)?(?:g\.?\s?s\.?\s?t|tax))|or\s+(?:more|above|higher)|and\s+above|\+?\s*minimum|min\b|at\s+(?:the\s+)?least|se\s+(?:kam|neeche|niche)(?:\s+mein)?\s+(?:nahi|nai|nahin|na)\b)/.test(after),
   };
 }
 

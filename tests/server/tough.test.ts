@@ -236,7 +236,9 @@ describe("tough negotiations", () => {
       "Please don't reach out again", "I do not wish to receive further emails", "no more mails pls", "Please do not e mail me", "मुझे ईमेल मत भेजो",
       "Please don't email me about collabs", "Don't contact me for any collaborations", "Do not email me about this again", "Please do not contact me regarding brand deals",
       "Please stop reaching out", "Stop writing to me", "Kindly stop sending these", "Email mat karna please", "Mujhe dobara email mat karna", "Pls dnt email me",
-      "I don't want to hear from you again", "Not interested. Please stop."];
+      "I don't want to hear from you again", "Not interested. Please stop.",
+      "I don't wish to be contacted", "Don't contact me in the future", "Please lose my email", "Kindly delete my email from your database",
+      "Please stop. Thanks.", "Stop these emails", "Enough emails please, stop"];
     const runId = await start(roster(texts.length));
     for (const [k, t] of texts.entries()) await reply(runId, `INV-00${k + 1}`, t);
     await runToCompletion(runId);
@@ -250,6 +252,13 @@ describe("tough negotiations", () => {
     await runToCompletion(runId);
     const { invs } = await brief(runId);
     expect(invs[0].reasonCode).not.toMatch(/OPT_OUT/);
+  });
+
+  it("'please stop sending this many follow-ups' is not an opt-out", async () => {
+    const runId = await start(roster(1));
+    await reply(runId, "INV-001", "Please stop sending this many follow-ups");
+    const [inv] = await db.select().from(invitations).where(eq(invitations.runId, runId));
+    expect(inv.reasonCode ?? "").not.toMatch(/OPT_OUT/);
   });
 
   it("'stop sending reminders, I'll reply Friday' is not an opt-out", async () => {
@@ -438,6 +447,24 @@ describe("extreme: word traps the brief's rules could trip on", () => {
     ["400k followers, 9% engagement. Rate is 12k.", "CONFIRMED", 12000],
     ["12k", "CONFIRMED", 12000],
     ["14000 final", "CONFIRMED", 14000],
+    // Third review pass: a question or a maybe is never a deal, whatever words it contains.
+    ...["Is 10k your final offer?", "Is 10k the final budget?", "What's the deal with 10k for 3 deliverables?", "Happy to chat about 12k?", "Can do 12k?",
+      "12k? deal?", "Would 12k be a deal?", "I've done brand deals for 12k before", "Final answer pending, 12k maybe", "Sure, will think about 12k",
+      "My rate is 12k but let me check my calendar",
+    ].map((t): [string, string, RegExp] => [t, "IN_PROGRESS", /WAIT_/]),
+    // GST is never dropped: we ask about the total.
+    ...["12k + 18 % gst", "12k + taxes", "12k + tax", "₹12,000 + applicable GST", "12k + G.S.T.", "12k+GST"]
+      .map((t): [string, string, RegExp] => [t, "IN_PROGRESS", /WAIT_CLARIFICATION/]),
+    // Common ways of saying yes to a fee.
+    ...["12k would be great", "12k is good for me", "Let's go with 12k", "I'll take 12k", "I'm okay with 12k", "12k should be fine", "Glad to do it at 12k",
+      "Hi! I'd love to do this for 12k", "More than happy to do it for 12k", "12k is more than fair", "12k is above my usual but happy to do it", "12k is perfect",
+    ].map((t): [string, string, number] => [t, "CONFIRMED", 12000]),
+    ["Accepting the 10k offer", "CONFIRMED", 10000],
+    // "Don't email me about X" where X is a work detail, "I'll stop messaging", "remove me from CC": still a yes.
+    ...["Yes 10k. Don't email me about the shipping, my manager handles it", "Yes 10k. Don't mail me about invoices, mail accounts@x.com",
+      "Yes 10k, don't email again for the address", "Yes 10k! Don't write to me again in Hindi", "Yes 10k. Stop sending these reminders though",
+      "Done, 10k. I'll stop messaging now, see you!", "Sure 10k. Remove me from the CC list", "10k chalega. Mail mat karna weekend pe",
+    ].map((t): [string, string, number] => [t, "CONFIRMED", 10000]),
     ["12k or more", "IN_PROGRESS", /WAIT_LOCK_IN/],
     ["bhai 20k se kam nahi hoga", "IN_PROGRESS", /WAIT_COUNTER/],
     ["Happy to do 1 Reel and 2 Stories as listed, 11k", "CONFIRMED", 11000],
