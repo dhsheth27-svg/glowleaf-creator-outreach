@@ -27,7 +27,7 @@ unclear, clarify_reply, sarcasm, rude, escalate, info, channel, hinglish, hindi,
 
 ## Latest results
 - `npm test`: 731 passed (1 Dec 2026). Rules-only reader on the corpus: 211/211, 100% safe.
-- Self-grader on production (30 Nov 2026, after the redesign): A 4/4, B 13/13, C 3/3, D 34/34, G 1/1.
+- Self-grader on production (1 Dec 2026): A 4/4, B 14/14, C 3/3, D 33/33, G 1/1. The graders' shared template, uploaded to the live site, runs end to end to `INV-001 | CONFIRMED | 12000`.
 - AI reader evaluation on the live site (GitHub workflow "Evaluate AI reader", `gemini-3.5-flash-lite`, 30 Nov 2026):
   first run 98.1% exact (207/211), then 99.5% (210/211) after code-level checks; safety 100% both times.
   The one remaining miss ("12k + GST" escalated instead of asking for the total) is now fixed in code.
