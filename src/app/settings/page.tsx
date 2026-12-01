@@ -37,7 +37,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           </div>
           <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
             <dt className="text-muted">Sends</dt><dd>{live ? "Every invitation, reminder, reply and summary, from your Gmail" : "Nothing real; every email is simulated and shown on the run page"}</dd>
-            <dt className="text-muted">Reads</dt><dd>{live ? "Replies in your inbox from roster creators, every ~20 seconds while the app is in use" : "Replies typed into the simulator on each run page"}</dd>
+            <dt className="text-muted">Reads</dt><dd>{live ? "Replies in your inbox from roster creators, about every minute (every ~20 seconds while the site is open)" : "Replies typed into the simulator on each run page"}</dd>
             <dt className="text-muted">Never</dt><dd>Opens any other email in your inbox. Test addresses (example.com) are always simulated.</dd>
             {g.connected && <><dt className="text-muted">Connected</dt><dd>{fmtTime(g.connectedAt?.toISOString())}</dd></>}
             {g.connected && <><dt className="text-muted">Inbox last checked</dt><dd>{g.lastPollAt ? fmtTime(g.lastPollAt.toISOString()) : "Not yet"}</dd></>}
