@@ -1,0 +1,7 @@
+{
+  "valid": true,
+  "invitationCount": 1,
+  "warnings": [
+    "W_DEADLINE_PAST"
+  ]
+}

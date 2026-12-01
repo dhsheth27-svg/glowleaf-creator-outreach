@@ -6,7 +6,7 @@ import type { ParseConfig } from "@/core/workbook/validate";
 
 export const FIXTURE_TODAY = "2026-11-29";
 export const DEFAULT_PARSE_CONFIG: ParseConfig = {
-  maxUploadBytes: 5242880, maxInvitations: 500, allowPastDeadline: false, uninvitedCreatorNoEmail: "error",
+  maxUploadBytes: 5242880, maxInvitations: 500, allowPastDeadline: true, uninvitedCreatorNoEmail: "error",
 };
 
 const ROOT = join(__dirname, "..", "..", "..", "fixtures");
@@ -67,13 +67,13 @@ describe("template example", () => {
     ]);
   });
 
-  it("errors when the deadline has passed, or only warns when ALLOW_PAST_DEADLINE is on", () => {
+  it("the template still runs after its deadline (2026-12-15) has passed: a warning by default, an error only if ALLOW_PAST_DEADLINE is off", () => {
     const bytes = new Uint8Array(readFileSync(join(ROOT, "valid", "01_template_example.xlsx")));
-    const late = parseWorkbook(bytes, { today: "2026-12-16", config: DEFAULT_PARSE_CONFIG });
-    expect(late.errors.map((e) => e.code)).toEqual(["ERR_DEADLINE_PAST"]);
-    const allowed = parseWorkbook(bytes, { today: "2026-12-16", config: { ...DEFAULT_PARSE_CONFIG, allowPastDeadline: true } });
+    const allowed = parseWorkbook(bytes, { today: "2027-03-01", config: DEFAULT_PARSE_CONFIG });
     expect(allowed.errors).toEqual([]);
     expect(allowed.warnings.map((w) => w.code)).toEqual(["W_DEADLINE_PAST"]);
+    const strict = parseWorkbook(bytes, { today: "2026-12-16", config: { ...DEFAULT_PARSE_CONFIG, allowPastDeadline: false } });
+    expect(strict.errors.map((e) => e.code)).toEqual(["ERR_DEADLINE_PAST"]);
     const today = parseWorkbook(bytes, { today: "2026-12-15", config: DEFAULT_PARSE_CONFIG });
     expect(today.warnings.map((w) => w.code)).toEqual(["W_DEADLINE_TODAY"]);
   });

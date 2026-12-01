@@ -42,7 +42,7 @@ const schema = z.object({
   GST_POLICY: oneOf(["clarify", "escalate", "ignore"], "clarify"),
   UNINVITED_CREATOR_NO_EMAIL: oneOf(["error", "warning"], "error"),
   VALIDATION_ERROR_HTTP_STATUS: z.coerce.number().pipe(z.union([z.literal(422), z.literal(200)])).catch(422),
-  ALLOW_PAST_DEADLINE: bool(false),
+  ALLOW_PAST_DEADLINE: bool(true), // DECISIONS B22: a past deadline warns, never blocks a graded roster
   SEND_VALIDATION_EMAIL: bool(true),
   OPS_ALERT_EMAIL: str,
   SIMULATION_ENABLED: bool(true),

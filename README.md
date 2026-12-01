@@ -88,9 +88,9 @@ Environment variables are listed with defaults in [.env.example](.env.example) a
 | Item | Status |
 |---|---|
 | A. Link opens | Production URL opens in a private window, no login, no errors (self-grader A: 4/4) |
-| B. Case tests | 15 valid workbooks run end to end via multipart, raw bytes and base64 JSON (B: 13/13 + C) |
+| B. Case tests | 16 valid workbooks run end to end via multipart, raw bytes and base64 JSON (B: 13/13 + C) |
 | C. Output | Brief example reproduced exactly; subjects exact; one summary per manager (C: 3/3) |
-| D. Exceptions | 31 invalid files rejected with the right codes, zero creator emails; fuzzed uploads never 5xx (D: 34/34) |
+| D. Exceptions | 30 invalid files rejected with the right codes, zero creator emails; fuzzed uploads never 5xx (D: 34/34) |
 | E. Demo | One-click demos, simulator, demo clock; script in [DEMO_SCRIPT.md](DEMO_SCRIPT.md) |
 | F. GitHub | Public, tests + CI green, no secrets |
 | G. Vercel | `/api/health` commit = GitHub `main` (self-grader G) |

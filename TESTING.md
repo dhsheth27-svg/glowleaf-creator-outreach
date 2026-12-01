@@ -5,7 +5,7 @@ GitHub Actions runs lint, typecheck, tests and a production build on every push.
 
 | Layer | Where | What it proves |
 |---|---|---|
-| Fixtures | `tests/core/workbook/fixtures.test.ts` | 15 valid and 31 invalid workbooks (incl. encrypted, truncated, CSV, empty, 501 rows) give exactly the expected errors with row numbers; random bytes never crash the parser |
+| Fixtures | `tests/core/workbook/fixtures.test.ts` | 16 valid and 30 invalid workbooks (incl. encrypted, truncated, CSV, empty, 501 rows) give exactly the expected errors with row numbers; random bytes never crash the parser |
 | Units | `tests/core/workbook/units.test.ts`, `tests/core/money/*` | Fee cells, dates (ISO, day-first, serials, 1904), headers, emails; 60+ money formats incl. lakh, Hinglish, ranges, GST, per-item; dates/followers/phones ignored |
 | Engine scenarios | `tests/core/engine/scenarios.test.ts` | The 48 scenarios in SPEC §18.2 |
 | Engine edges | `tests/core/engine/edges.test.ts` | Every remaining branch: 100% branch coverage of `src/core/engine` and `src/core/summary` |

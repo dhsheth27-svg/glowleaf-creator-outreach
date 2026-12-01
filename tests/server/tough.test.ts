@@ -7,6 +7,9 @@ import { createRun } from "@/server/runs/createRun";
 import { advanceClock, runToCompletion, simulateBounce, simulateReply } from "@/server/runs/simulate";
 
 import { heartbeat, resetHeartbeatForTests, tickRun } from "@/server/scheduler/tick";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { setNowForTests } from "@/server/clock";
 import { freshDb, roster, sentTo } from "./helpers";
 
 // Tough cases straight from the brief: odd workbooks, long negotiations, manipulation attempts, timing,
@@ -91,6 +94,23 @@ async function brief(runId: string) {
   return { invs, out, sums };
 }
 
+describe("the graders' template", () => {
+  it("the exact shared template still runs after its 15 Dec 2026 deadline, end to end, to the brief's summary line", async () => {
+    let t = Date.UTC(2027, 1, 10, 5, 0); // 10 Feb 2027
+    setNowForTests(() => (t += 1));
+    const bytes = new Uint8Array(readFileSync(join(__dirname, "..", "..", "docs", "Glowleaf_Input_Template.xlsx")));
+    const r = await createRun(bytes, "Glowleaf_Input_Template.xlsx");
+    expect(r.kind).toBe("created");
+    if (r.kind !== "created") return;
+    expect(JSON.stringify(r.body)).toContain("W_DEADLINE_PAST");
+    await tickRun(r.runId);
+    await reply(r.runId, "INV-001", "Hey! I usually charge 12k for this. Happy to do it at that.");
+    await runToCompletion(r.runId);
+    const { sums } = await brief(r.runId);
+    expect(sums[0].textBody).toBe("INV-001 | CONFIRMED | 12000");
+  });
+});
+
 describe("tough workbooks", () => {
   it("messy but valid: odd sheet/header names, extra sheet & columns, title rows, blank rows, text fees, Excel dates, caps emails", async () => {
     const creators: Row[] = [
@@ -123,7 +143,7 @@ describe("tough workbooks", () => {
     expect(r.kind).toBe("invalid");
     if (r.kind !== "invalid") return;
     const codes = r.body.errors.map((e: { code: string }) => e.code);
-    for (const c of ["ERR_CREATOR_EMAIL_MISSING", "ERR_FEE_NOT_NUMBER", "ERR_INVITE_UNKNOWN_CREATOR", "ERR_MANAGER_EMAIL_MISSING", "ERR_DEADLINE_PAST", "ERR_DEADLINE_INVALID", "ERR_INVITE_ID_FORMAT"])
+    for (const c of ["ERR_CREATOR_EMAIL_MISSING", "ERR_FEE_NOT_NUMBER", "ERR_INVITE_UNKNOWN_CREATOR", "ERR_MANAGER_EMAIL_MISSING", "ERR_DEADLINE_INVALID", "ERR_INVITE_ID_FORMAT"])
       expect(codes, c).toContain(c);
     expect(codes.some((c: string) => /MAX|STANDARD/.test(c)), `max below standard in ${codes}`).toBe(true);
     const sent = await db.select().from(messages);

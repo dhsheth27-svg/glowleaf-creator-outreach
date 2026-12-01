@@ -129,7 +129,7 @@ invalid("31_duplicate_invite_ids.xlsx", std([creator(1), creator(2)], [invite(1)
 invalid("32_duplicate_creator_ids_conflicting.xlsx", std([creator(1), creator(1, { email: "other@example.com" })], [invite(1)]), ["ERR_CREATOR_ID_DUPLICATE"], [{ code: "ERR_CREATOR_ID_DUPLICATE", row: 3 }]);
 invalid("33_missing_required_column.xlsx", book({ Creators: [CH.slice(0, 5), creator(1).slice(0, 5)], Invitations: [IH, invite(1)] }), ["ERR_HEADER_MISSING_COLUMN"]);
 invalid("34_headers_only_no_rows.xlsx", std([], []), ["ERR_NO_CREATOR_ROWS", "ERR_NO_INVITATION_ROWS"]);
-invalid("35_deadline_in_past.xlsx", std([creator(1)], [invite(1, 1, { post_deadline: "2026-10-01" })]), ["ERR_DEADLINE_PAST"]);
+valid("16_deadline_in_past.xlsx", std([creator(1)], [invite(1, 1, { post_deadline: "2026-10-01" })]), { invitationCount: 1, warnings: ["W_DEADLINE_PAST"] }); // DECISIONS B22
 invalid("36_deadline_unparseable.xlsx", std([creator(1), creator(2)], [invite(1, 1, { post_deadline: "next Friday" }), invite(2, 2, { post_deadline: "31/02/2027" })]), ["ERR_DEADLINE_INVALID", "ERR_DEADLINE_INVALID"]);
 invalid("37_missing_campaign_and_deliverables.xlsx", std([creator(1)], [invite(1, 1, { campaign: "", deliverables: null })]), ["ERR_CAMPAIGN_MISSING", "ERR_DELIVERABLES_MISSING"]);
 invalid("38_formula_error_cells.xlsx", std([creator(1), creator(2)], [invite(1), invite(2)], (wb) => {
@@ -145,9 +145,9 @@ invalid("42_invite_id_with_brackets.xlsx", std([creator(1)], [invite(1, 1, { inv
 invalid("43_creator_missing_name.xlsx", std([creator(1, { name: "" })], [invite(1)]), ["ERR_CREATOR_NAME_MISSING"]);
 invalid("44_many_errors_combined.xlsx", std(
   [creator(1, { email: "" }), creator(2, { email: "bad-email" }), creator(3, { standard_fee: 20000, max_fee: 10000 }), creator(4, { max_fee: "lots" }), creator(5, { name: "" })],
-  [invite(1), invite(1, 2), invite(3, 9), invite(4, 4, { manager_email: "" }), invite(5, 5, { post_deadline: "2025-01-01" }), invite(6, 3, { campaign: "" }), invite(7, 2, { invite_id: "INV[7]", campaign: "Other" })],
+  [invite(1), invite(1, 2), invite(3, 9), invite(4, 4, { manager_email: "" }), invite(5, 5, { post_deadline: "31/02/2027" }), invite(6, 3, { campaign: "" }), invite(7, 2, { invite_id: "INV[7]", campaign: "Other" })],
 ), ["ERR_CREATOR_EMAIL_MISSING", "ERR_CREATOR_EMAIL_INVALID", "ERR_STANDARD_ABOVE_MAX", "ERR_FEE_NOT_NUMBER", "ERR_CREATOR_NAME_MISSING",
-  "ERR_INVITE_ID_DUPLICATE", "ERR_INVITE_UNKNOWN_CREATOR", "ERR_MANAGER_EMAIL_MISSING", "ERR_DEADLINE_PAST", "ERR_CAMPAIGN_MISSING", "ERR_INVITE_ID_FORMAT"]);
+  "ERR_INVITE_ID_DUPLICATE", "ERR_INVITE_UNKNOWN_CREATOR", "ERR_MANAGER_EMAIL_MISSING", "ERR_DEADLINE_INVALID", "ERR_CAMPAIGN_MISSING", "ERR_INVITE_ID_FORMAT"]);
 invalid("45_not_excel.csv", CH.join(",") + "\nC001,Riya Kapoor,riya@example.com,Skincare,10000,14000\n", ["ERR_FILE_NOT_EXCEL"]);
 invalid("46_text_renamed.xlsx", "This is just a text file with an .xlsx name.\n", ["ERR_FILE_NOT_EXCEL"]);
 const good = std([creator(1)], [invite(1)]);
