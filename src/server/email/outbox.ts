@@ -73,8 +73,11 @@ async function guard(q: Q, m: Message): Promise<{ status: "BLOCKED" | "SUPPRESSE
 async function claim(limit: number, runId?: string): Promise<Message[]> {
   const db = await getDb();
   const stale = new Date(realNow() - 2 * 60_000);
-  // Rows stuck in SENDING (a crashed function) go back to the queue; the idempotency key prevents a double send.
-  await db.update(messages).set({ status: "QUEUED" }).where(and(eq(messages.status, "SENDING"), lt(messages.createdAt, stale)));
+  // Rows stuck in SENDING (a function that died mid-send) go back to the queue. Judged by when they were claimed —
+  // never by when they were queued, which would also catch a row another dispatcher is sending right now. The
+  // retry then checks with the provider whether the first attempt went out (see alreadySent below).
+  await db.update(messages).set({ status: "QUEUED" }).where(and(eq(messages.status, "SENDING"),
+    or(lt(messages.claimedAt, stale), and(isNull(messages.claimedAt), lt(messages.createdAt, stale)))));
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(messages)
       .where(and(eq(messages.status, "QUEUED"), runId ? eq(messages.runId, runId) : undefined))
@@ -82,18 +85,34 @@ async function claim(limit: number, runId?: string): Promise<Message[]> {
       .limit(limit)
       .for("update", { skipLocked: true });
     if (!rows.length) return [];
-    await tx.update(messages).set({ status: "SENDING", attempts: sql`${messages.attempts} + 1` }).where(inArray(messages.id, rows.map((r) => r.id)));
+    await tx.update(messages).set({ status: "SENDING", claimedAt: new Date(realNow()), attempts: sql`${messages.attempts} + 1` }).where(inArray(messages.id, rows.map((r) => r.id)));
     return rows;
   });
 }
 
+/** Real sending stops claiming new mail after this long, so a 60 s serverless call never dies mid-batch. */
+const SEND_BUDGET_MS = 30_000;
+const CHUNK = 8;
+
 export async function dispatchOutbox(opts: { runId?: string; limit?: number } = {}): Promise<{ sent: number; failed: number; blocked: number }> {
   const transport = await getTransport();
-  const db = await getDb();
   const stats = { sent: 0, failed: 0, blocked: 0 };
-  const delay = transport.name !== "console" ? Math.ceil(1000 / Math.max(1, settings.sendRatePerSecond)) : 0;
-  const batch = await claim(opts.limit ?? 100, opts.runId);
+  const started = Date.now();
+  const limit = opts.limit ?? 100;
+  // Small chunks for real email: whatever isn't claimed stays QUEUED for the next tick instead of sitting in SENDING.
+  const chunk = transport.name === "console" ? limit : CHUNK;
+  for (let done = 0; done < limit && Date.now() - started < SEND_BUDGET_MS;) {
+    const batch = await claim(Math.min(chunk, limit - done), opts.runId);
+    if (!batch.length) break;
+    done += batch.length;
+    await sendBatch(batch, transport, stats);
+  }
+  return stats;
+}
 
+async function sendBatch(batch: Message[], transport: Awaited<ReturnType<typeof getTransport>>, stats: { sent: number; failed: number; blocked: number }) {
+  const db = await getDb();
+  const delay = transport.name !== "console" ? Math.ceil(1000 / Math.max(1, settings.sendRatePerSecond)) : 0;
   for (const m of batch) {
     const g = await guard(db, m);
     if (g?.status === "WAIT") {
@@ -107,15 +126,20 @@ export async function dispatchOutbox(opts: { runId?: string; limit?: number } = 
       continue;
     }
     try {
-      const headers: Record<string, string> = { "Message-ID": m.rfcMessageId ?? newMessageId(), "X-Glowleaf-Kind": m.kind };
+      const headers: Record<string, string> = { "Message-ID": m.rfcMessageId ?? newMessageId(), "X-Glowleaf-Kind": m.kind, "X-Glowleaf-Message": m.id };
       // Follow-ups to a creator continue the invitation's thread (Gmail needs the threadId plus In-Reply-To/References).
       const prev = m.invitationId && !MANAGER_KINDS.has(m.kind) ? await lastInThread(m.invitationId, m.to) : null;
       const inReplyTo = m.inReplyTo ?? prev?.rfcMessageId ?? null;
       if (inReplyTo) Object.assign(headers, { "In-Reply-To": inReplyTo, References: inReplyTo });
-      const res = await (isTestAddress(m.to) ? consoleTransport : transport).send({
+      const out = {
         to: m.to, from: m.from, replyTo: m.replyTo, subject: m.subject, text: m.textBody,
         html: m.kind === "SUMMARY" ? null : m.htmlBody || null, idempotencyKey: m.idempotencyKey, headers, threadId: prev?.providerThreadId ?? undefined,
-      });
+      };
+      const via = isTestAddress(m.to) ? consoleTransport : transport;
+      // A retry of a row that was already claimed once: the first attempt may have gone out before the function died.
+      const earlier = m.attempts > 0 && via.findSent ? await via.findSent(out).catch(() => null) : null;
+      if (earlier) log.info("found earlier send; not sending again", { messageId: m.id, kind: m.kind });
+      const res = earlier ?? (await via.send(out));
       const sentAt = new Date(realNow());
       await db.update(messages).set({
         status: res.simulated ? "SIMULATED" : "SENT", providerId: res.providerId ?? null, sentAt, lastError: null,
@@ -135,7 +159,6 @@ export async function dispatchOutbox(opts: { runId?: string; limit?: number } = 
     }
     if (delay) await sleep(delay);
   }
-  return stats;
 }
 
 /** The newest email already sent to this creator for this invitation (to thread the next one onto it). */

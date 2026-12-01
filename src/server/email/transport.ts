@@ -27,6 +27,8 @@ export class SendError extends Error {
 export interface EmailTransport {
   name: "resend" | "console" | "gmail";
   send(msg: OutgoingEmail): Promise<SendResult>;
+  /** If this exact message (X-Glowleaf-Message header) was already sent, its result; used before any retry. */
+  findSent?(msg: OutgoingEmail): Promise<SendResult | null>;
 }
 
 export const consoleTransport: EmailTransport = {

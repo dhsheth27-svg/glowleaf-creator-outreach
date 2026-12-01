@@ -11,7 +11,8 @@ import { eq } from "drizzle-orm";
 import type { DB } from "@/server/db/client";
 import { inboundEmails, invitations, mailAccounts, messages } from "@/server/db/schema";
 import { buildMime, connectWithCode, gmailStatus, parseGmailMessage, pollGmail } from "@/server/email/gmail";
-import { setTransportForTests } from "@/server/email/transport";
+import { dispatchOutbox } from "@/server/email/outbox";
+import { setTransportForTests, type EmailTransport } from "@/server/email/transport";
 import { createRun } from "@/server/runs/createRun";
 import { runToCompletion } from "@/server/runs/simulate";
 import { tickRun } from "@/server/scheduler/tick";
@@ -48,11 +49,19 @@ function fakeGoogle(input: RequestInfo | URL, init?: RequestInit): Promise<Respo
     sent.push(s);
     return Promise.resolve(json({ id, threadId: s.threadId, labelIds: ["SENT"] }));
   }
+  const q = url.searchParams.get("q") ?? "";
+  if (path === "/messages" && method === "GET" && q.includes("in:sent")) {
+    const to = q.match(/to:(\S+)/)?.[1] ?? "";
+    return Promise.resolve(json({ messages: sent.filter((s) => s.mime.includes(`To: ${to}`)).map(({ id, threadId }) => ({ id, threadId })) }));
+  }
   if (path === "/messages" && method === "GET") return Promise.resolve(json({ messages: [...inbox].reverse().map(({ id, threadId }) => ({ id, threadId })), resultSizeEstimate: inbox.length }));
   const m = path.match(/^\/messages\/([^/]+)$/);
   if (m) {
     const s = sent.find((x) => x.id === m[1]);
-    if (s) return Promise.resolve(json({ id: s.id, threadId: s.threadId, payload: { headers: [{ name: "Message-ID", value: `<gmail-${s.id}@mail.gmail.com>` }] } }));
+    if (s) {
+      const tag = s.mime.match(/^X-Glowleaf-Message: (.+)$/m)?.[1]?.trim();
+      return Promise.resolve(json({ id: s.id, threadId: s.threadId, payload: { headers: [{ name: "Message-ID", value: `<gmail-${s.id}@mail.gmail.com>` }, ...(tag ? [{ name: "X-Glowleaf-Message", value: tag }] : [])] } }));
+    }
     const r = inbox.find((x) => x.id === m[1]);
     if (!r) return Promise.resolve(json({ error: { message: "Not found" } }, 404));
     const headers = [{ name: "From", value: r.from }, { name: "To", value: "devansh.test@gmail.com" }, { name: "Subject", value: r.subject }, { name: "Message-ID", value: `<${r.id}@mail.example>` },
@@ -216,3 +225,62 @@ describe("message format", () => {
     expect(p).toMatchObject({ providerEmailId: "gmail:1", from: "R <r@x.com>", cc: ["a@x.com", "b@x.com"], text: "yes 12k", attachments: [{ filename: "rate.pdf" }], headers: { "X-Gmail-Thread-Id": "t" } });
   });
 });
+
+describe("never the same email twice", () => {
+  const stuck = async (claimedAt: Date) => db.update(messages).set({ status: "SENDING", claimedAt }).where(eq(messages.kind, "INVITE"));
+  const longAgo = new Date(Date.UTC(2026, 10, 29, 4, 0)); // well before the test clock's "now"
+
+  it("a send that went out before the function died is found in Sent and not sent again", async () => {
+    await connect();
+    await start(["riya.kapoor@gmail.com"]);
+    expect(sent).toHaveLength(1);
+    await stuck(longAgo);
+    await dispatchOutbox();
+    expect(sent).toHaveLength(1);
+    const [invite] = await db.select().from(messages).where(eq(messages.kind, "INVITE"));
+    expect(invite).toMatchObject({ status: "SENT", providerThreadId: sent[0].threadId });
+  });
+
+  it("a send that never reached Gmail is retried, exactly once", async () => {
+    await connect();
+    await start(["riya.kapoor@gmail.com"]);
+    sent.length = 0; // nothing in the Sent folder: the first attempt died before Gmail had it
+    await stuck(longAgo);
+    await dispatchOutbox();
+    await dispatchOutbox();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("a message being sent right now is not mistaken for stuck just because it was queued long ago", async () => {
+    await connect();
+    await start(["riya.kapoor@gmail.com"]);
+    await db.update(messages).set({ status: "SENDING", createdAt: longAgo, claimedAt: new Date(Date.UTC(2030, 0, 1)) }).where(eq(messages.kind, "INVITE"));
+    await dispatchOutbox();
+    expect(sent).toHaveLength(1);
+    const [invite] = await db.select().from(messages).where(eq(messages.kind, "INVITE"));
+    expect(invite.status).toBe("SENDING");
+  });
+
+  it("a slow provider: sending stops on time and the rest waits QUEUED (never stuck in SENDING) for the next tick", async () => {
+    let fakeNow = Date.now();
+    const spy = vi.spyOn(Date, "now").mockImplementation(() => fakeNow);
+    try {
+      const slow: EmailTransport = { name: "resend", async send() { fakeNow += 6_000; return { providerId: `p${fakeNow}`, simulated: false }; } };
+      const r = await createRun(roster(20, { email: (i) => `c${i}@gmail.com` }), "big.xlsx");
+      if (r.kind !== "created") throw new Error("upload");
+      setTransportForTests(slow);
+      await dispatchOutbox();
+      const rows = await db.select().from(messages).where(eq(messages.kind, "INVITE"));
+      const count = (s: string) => rows.filter((m) => m.status === s).length;
+      expect(count("SENDING")).toBe(0);
+      expect(count("SENT")).toBeGreaterThan(0);
+      expect(count("SENT")).toBeLessThan(20);
+      expect(count("QUEUED")).toBe(20 - count("SENT"));
+      for (let k = 0; k < 5; k++) await dispatchOutbox();
+      expect((await db.select().from(messages).where(eq(messages.kind, "INVITE"))).every((m) => m.status === "SENT")).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
+});
+

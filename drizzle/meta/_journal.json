@@ -22,6 +22,13 @@
       "when": 1796105477688,
       "tag": "0002_gmail",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796108293478,
+      "tag": "0003_claimed_at",
+      "breakpoints": true
     }
   ]
 }

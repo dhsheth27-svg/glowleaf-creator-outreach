@@ -143,7 +143,7 @@ export function buildMime(msg: OutgoingEmail, fromEmail: string): string {
     `To: ${clean(msg.to)}`,
     `Subject: ${header(clean(msg.subject))}`,
     "MIME-Version: 1.0",
-    ...Object.entries(msg.headers).filter(([k]) => /^(Message-ID|In-Reply-To|References|X-Glowleaf-Kind)$/i.test(k)).map(([k, v]) => `${k}: ${clean(v)}`),
+    ...Object.entries(msg.headers).filter(([k]) => /^(Message-ID|In-Reply-To|References|X-Glowleaf-Kind|X-Glowleaf-Message)$/i.test(k)).map(([k, v]) => `${k}: ${clean(v)}`),
   ];
   const part = (type: string, body: string) => [`Content-Type: ${type}; charset="UTF-8"`, "Content-Transfer-Encoding: base64", "", wrap(b64(body))].join("\r\n");
   if (!msg.html) return [...lines, part("text/plain", msg.text)].join("\r\n");
@@ -181,6 +181,21 @@ export const gmailTransport: EmailTransport = {
       // Keep ours; thread-id routing still works.
     }
     return { providerId: `gmail:${id}`, threadId: String(r.json.threadId ?? "") || undefined, rfcMessageId, simulated: false };
+  },
+
+  /** Gmail has no idempotency key: before a retry, look in Sent for this exact message (our X-Glowleaf-Message tag). */
+  async findSent(msg) {
+    const tag = msg.headers["X-Glowleaf-Message"];
+    if (!tag) return null;
+    const list = await api(`/messages?maxResults=20&q=${encodeURIComponent(`in:sent to:${clean(msg.to)} newer_than:2d`)}`);
+    for (const c of ((list.json.messages ?? []) as { id: string; threadId: string }[])) {
+      const meta = await api(`/messages/${c.id}?format=metadata&metadataHeaders=X-Glowleaf-Message&metadataHeaders=Message-ID`);
+      const hs = ((meta.json.payload as Part)?.headers ?? []);
+      if (hs.find((h) => h.name.toLowerCase() === "x-glowleaf-message")?.value === tag) {
+        return { providerId: `gmail:${c.id}`, threadId: c.threadId, rfcMessageId: hs.find((h) => h.name.toLowerCase() === "message-id")?.value ?? msg.headers["Message-ID"], simulated: false };
+      }
+    }
+    return null;
   },
 };
 

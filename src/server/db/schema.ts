@@ -119,6 +119,8 @@ export const messages = pgTable("messages", {
   attempts: integer("attempts").notNull().default(0),
   lastError: text("last_error"),
   createdAt: created(),
+  /** When a dispatcher took the row for sending; a row stuck in SENDING is judged by this, not by createdAt. */
+  claimedAt: ts("claimed_at"),
   sentAt: ts("sent_at"),
 }, (t) => [index("messages_status_idx").on(t.status, t.createdAt), index("messages_run_idx").on(t.runId), index("messages_rfc_idx").on(t.rfcMessageId), index("messages_thread_idx").on(t.providerThreadId)]);
 
