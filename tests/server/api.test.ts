@@ -140,12 +140,18 @@ describe("run APIs", () => {
     expect(b.status).toMatchObject({ status: "COMPLETE", summarySent: true });
   });
 
+  it("a workbook posted to a path we never named is still processed as an upload", async () => {
+    const res = await notFoundPost(new Request(BASE + "/api/process?filename=roster.xlsx", { method: "POST", body: Buffer.from(roster(2)) }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ ok: true, status: "RUNNING", invitationCount: 2 });
+  });
+
   it("unknown things are JSON 404s", async () => {
     expect((await getRun(new Request(BASE), ctx("nope"))).status).toBe(404);
     expect((await getRun(new Request(BASE), ctx("00000000-0000-0000-0000-000000000000"))).status).toBe(404);
     expect((await simReply(json("/api/simulate/reply", { inviteId: "INV-404", text: "yes" }))).status).toBe(404);
     expect((await notFound()).status).toBe(404);
-    expect((await notFoundPost()).status).toBe(404);
+    expect((await notFoundPost(json("/api/definitely/not/here", { text: "hello" }))).status).toBe(404);
     expect((await latest()).status).toBe(404);
     expect((await simReply(json("/api/simulate/reply", { text: "no invite" }))).status).toBe(400);
   });
